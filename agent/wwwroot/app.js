@@ -1,0 +1,636 @@
+'use strict';
+/* PowerPC — control remoto de la PC desde el iPhone (vanilla JS, sin dependencias). */
+
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const store = {
+  get: (k, d) => { const v = localStorage.getItem('ppc.' + k); return v === null ? d : v; },
+  set: (k, v) => localStorage.setItem('ppc.' + k, v),
+  del: (k) => localStorage.removeItem('ppc.' + k),
+};
+
+// ---------------------------------------------------------------- estado
+
+const S = {
+  token: store.get('token', ''),
+  sens: +store.get('sens', 1.6),
+  scroll: +store.get('scroll', 1.5),
+  natural: store.get('natural', '1') === '1',
+  shortcut: store.get('shortcut', 'Encender PC'),
+  preset: +store.get('preset', 1),
+  tab: 'pad',
+};
+
+// Token pasado por URL (#t=...) → se guarda y se limpia de la barra.
+{
+  const m = location.hash.match(/[#&]t=([\w-]+)/);
+  if (m) { S.token = m[1]; store.set('token', S.token); history.replaceState(null, '', location.pathname); }
+}
+
+const WS_BASE = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host;
+
+// ---------------------------------------------------------------- utilidades
+
+const hxl = $('#hxl');
+function haptic() { try { hxl.click(); } catch { /* sin soporte */ } }
+
+let toastT;
+function toast(msg, ms = 2200) {
+  const t = $('#toast');
+  t.textContent = msg; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms);
+}
+
+async function ping(timeout = 1800) {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), timeout);
+  try {
+    const r = await fetch('/api/ping', { cache: 'no-store', signal: ac.signal });
+    return r.ok ? await r.json() : null;
+  } catch { return null; } finally { clearTimeout(t); }
+}
+
+async function api(path, method = 'GET', body) {
+  const r = await fetch(path, {
+    method, cache: 'no-store',
+    headers: { Authorization: 'Bearer ' + S.token, 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (r.status === 401) { unpair(); throw new Error('No autorizado'); }
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+
+// ---------------------------------------------------------------- vistas
+
+function show(view) {
+  for (const v of ['pair', 'off', 'main']) $('#v-' + v).hidden = v !== view;
+  document.body.classList.toggle('scr', view === 'main' && S.tab === 'scr');
+}
+
+function setDot(state) { $('#dot').className = 'dot ' + state; }
+
+// ---------------------------------------------------------------- conexión de control
+
+let ws = null, wsReady = false, retry = 0, reconnectT = 0, wakingSince = 0;
+
+function send(obj) { if (wsReady) ws.send(JSON.stringify(obj)); }
+
+function connect() {
+  if (ws || !S.token) return;
+  setDot('wait');
+  const sock = new WebSocket(WS_BASE + '/ws?t=' + encodeURIComponent(S.token));
+  ws = sock;
+  sock.onopen = () => {
+    wsReady = true; retry = 0; wakingSince = 0;
+    $('#wake').classList.remove('waking');
+    setDot('on'); show('main'); loadInfo();
+    if (S.tab === 'scr') startStream();
+  };
+  sock.onclose = () => {
+    if (ws === sock) { ws = null; wsReady = false; }
+    setDot('');
+    scheduleCheck(400);
+  };
+}
+
+function scheduleCheck(ms) { clearTimeout(reconnectT); reconnectT = setTimeout(check, ms); }
+
+/** Decide qué mostrar: vinculación, PC apagada o reconexión. */
+async function check() {
+  if (ws || document.hidden) return;
+  const alive = await ping();
+  if (!alive) {
+    showOffline();
+    return scheduleCheck(2000);
+  }
+  $('#pcname').textContent = alive.name;
+  if (!S.token) { show('pair'); setTimeout(() => $('#pin').focus(), 300); return; }
+  try {
+    const r = await fetch('/api/info', { headers: { Authorization: 'Bearer ' + S.token }, cache: 'no-store' });
+    if (r.status === 401) return unpair();
+  } catch { /* se reintenta */ }
+  retry++;
+  scheduleCheck(Math.min(3000, 200 * retry));
+  connect();
+}
+
+function showOffline() {
+  show('off');
+  const waking = wakingSince && Date.now() - wakingSince < 150_000;
+  $('#wake').classList.toggle('waking', !!waking);
+  if (waking) {
+    $('#off-title').textContent = 'Encendiendo…';
+    $('#off-sub').textContent = 'Esperando a que la PC responda';
+  } else {
+    if (wakingSince) toast('La PC no respondió. Revisá el atajo de encendido y el Wake-on-LAN.', 4000);
+    wakingSince = 0;
+    $('#off-title').textContent = 'PC apagada';
+    $('#off-sub').textContent = 'Tocá para encenderla';
+  }
+  $('#off-hint').textContent = S.token ? '' : 'Cuando la PC esté encendida vas a poder vincular este iPhone.';
+}
+
+$('#wake').addEventListener('click', () => {
+  haptic();
+  wakingSince = Date.now();
+  showOffline();
+  // El encendido lo hace un Atajo de iOS (ver README): Safari no puede mandar paquetes Wake-on-LAN.
+  location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(S.shortcut);
+});
+
+// ---------------------------------------------------------------- vinculación
+
+$('#pair-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const pin = $('#pin').value.trim();
+  $('#pair-err').textContent = '';
+  try {
+    const r = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'Error');
+    S.token = j.token; store.set('token', S.token);
+    $('#pin').value = ''; $('#pin').blur();
+    haptic(); connect();
+  } catch (err) { $('#pair-err').textContent = err.message; }
+});
+
+function unpair() {
+  S.token = ''; store.del('token');
+  stopStream();
+  if (ws) { const s = ws; ws = null; wsReady = false; s.onclose = null; s.close(); }
+  scheduleCheck(0);
+}
+
+async function loadInfo() {
+  try {
+    const i = await api('/api/info');
+    $('#pcname').textContent = i.name;
+    const nic = i.nics[0];
+    $('#info').innerHTML = nic
+      ? `${i.name} · v${i.version}<br>IP ${nic.ip} · MAC ${nic.mac}<br>Broadcast ${nic.broadcast} (para Wake-on-LAN)`
+      : `${i.name} · v${i.version}`;
+    monitors = i.monitors;
+  } catch { /* sin info */ }
+}
+
+// ---------------------------------------------------------------- pestañas
+
+$$('.tabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+
+function setTab(t) {
+  S.tab = t;
+  $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  $$('.tab').forEach((el) => (el.hidden = el.id !== 't-' + t));
+  document.body.classList.toggle('scr', t === 'scr');
+  if (t === 'scr') { startStream(); requestAnimationFrame(fit); } else stopStream();
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+}
+
+// ---------------------------------------------------------------- envío de movimiento (agrupado por frame)
+
+const pend = { dx: 0, dy: 0, sx: 0, sy: 0, ax: null, ay: null };
+let flushQueued = false;
+function queueFlush() { if (!flushQueued) { flushQueued = true; requestAnimationFrame(flush); } }
+function flush() {
+  flushQueued = false;
+  const dx = Math.trunc(pend.dx), dy = Math.trunc(pend.dy);
+  if (dx || dy) { send({ t: 'm', dx, dy }); pend.dx -= dx; pend.dy -= dy; }
+  const sx = Math.trunc(pend.sx), sy = Math.trunc(pend.sy);
+  if (sx || sy) { send({ t: 's', dx: sx, dy: sy }); pend.sx -= sx; pend.sy -= sy; }
+  if (pend.ax !== null) { send({ t: 'a', x: pend.ax, y: pend.ay, mon: monIdx }); pend.ax = pend.ay = null; }
+}
+
+function addMove(dx, dy) {
+  const v = Math.hypot(dx, dy);
+  const f = S.sens * (1 + Math.min(v, 40) * 0.07); // aceleración suave
+  pend.dx += dx * f; pend.dy += dy * f; queueFlush();
+}
+function addScroll(dx, dy) {
+  const k = S.scroll * 4, n = S.natural ? 1 : -1;
+  pend.sy += dy * k * n; pend.sx += -dx * k * n; queueFlush();
+}
+function absMove(nx, ny) { pend.ax = nx; pend.ay = ny; queueFlush(); }
+function click(b = 'left', a = 'click') { send({ t: 'b', b, a }); }
+
+// ---------------------------------------------------------------- gestos tipo trackpad
+
+/**
+ * Trackpad genérico: 1 dedo mueve, toque = clic, 2 dedos scroll, toque con 2 = clic derecho,
+ * toque con 3 = clic medio, mantener quieto = arrastrar.
+ */
+function trackpad(el, hooks = {}) {
+  let g = null;
+  const centroid = (ts) => {
+    let x = 0, y = 0;
+    for (const t of ts) { x += t.clientX; y += t.clientY; }
+    return { x: x / ts.length, y: y / ts.length };
+  };
+
+  el.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const now = performance.now();
+    if (!g) {
+      g = { t0: now, max: 0, moved: 0, drag: false, lp: 0, last: centroid(e.touches), n: e.touches.length };
+      g.lp = setTimeout(() => {
+        if (g && g.max === 1 && g.moved < 10) {
+          g.drag = true; haptic(); el.classList.add('drag'); click('left', 'down');
+        }
+      }, 450);
+    }
+    g.max = Math.max(g.max, e.touches.length);
+    g.n = e.touches.length;
+    g.last = centroid(e.touches);
+  }, { passive: false });
+
+  el.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    if (!g) return;
+    const c = centroid(e.touches);
+    if (e.touches.length !== g.n) { g.n = e.touches.length; g.last = c; return; }
+    const dx = c.x - g.last.x, dy = c.y - g.last.y;
+    g.last = c;
+    g.moved += Math.hypot(dx, dy);
+    if (g.moved > 10) clearTimeout(g.lp);
+    if (e.touches.length === 1) {
+      if (hooks.wheel && hooks.wheel()) addScroll(dx, dy); else addMove(dx, dy);
+    } else if (e.touches.length === 2 && !g.drag) addScroll(dx, dy);
+  }, { passive: false });
+
+  const end = (e) => {
+    e.preventDefault();
+    if (!g) return;
+    if (e.touches.length > 0) { g.n = e.touches.length; g.last = centroid(e.touches); return; }
+    clearTimeout(g.lp);
+    const dur = performance.now() - g.t0;
+    if (g.drag) { click('left', 'up'); el.classList.remove('drag'); }
+    else if (g.moved < 10 && dur < 320) {
+      haptic();
+      click(g.max === 1 ? 'left' : g.max === 2 ? 'right' : 'middle');
+    }
+    g = null;
+  };
+  el.addEventListener('touchend', end, { passive: false });
+  el.addEventListener('touchcancel', end, { passive: false });
+
+  // Soporte de mouse (para probar desde una PC)
+  let md = null;
+  el.addEventListener('mousedown', (e) => { md = { x: e.clientX, y: e.clientY, moved: 0 }; });
+  window.addEventListener('mousemove', (e) => {
+    if (!md) return;
+    const dx = e.clientX - md.x, dy = e.clientY - md.y;
+    md.x = e.clientX; md.y = e.clientY; md.moved += Math.hypot(dx, dy);
+    addMove(dx, dy);
+  });
+  window.addEventListener('mouseup', () => { if (md && md.moved < 4) click(); md = null; });
+}
+
+trackpad($('#pad'));
+
+// Botones físicos del mouse (mantener = mantener apretado)
+$$('[data-mouse]').forEach((b) => {
+  const btn = b.dataset.mouse;
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); haptic(); b.classList.add('held'); click(btn, 'down'); });
+  const up = () => { if (b.classList.contains('held')) { b.classList.remove('held'); click(btn, 'up'); } };
+  b.addEventListener('pointerup', up);
+  b.addEventListener('pointercancel', up);
+  b.addEventListener('pointerleave', up);
+});
+
+// ---------------------------------------------------------------- teclado
+
+const mods = { ctrl: 0, alt: 0, shift: 0, win: 0 }; // 0 = no, 1 = una vez, 2 = fijado
+const modTap = {};
+$$('[data-mod]').forEach((b) => b.addEventListener('click', () => {
+  const m = b.dataset.mod, now = Date.now();
+  mods[m] = mods[m] === 0 ? 1 : mods[m] === 1 && now - (modTap[m] || 0) < 400 ? 2 : 0;
+  modTap[m] = now;
+  haptic(); paintMods();
+}));
+function paintMods() {
+  $$('[data-mod]').forEach((b) => {
+    const v = mods[b.dataset.mod];
+    b.classList.toggle('on', v === 1); b.classList.toggle('lock', v === 2);
+  });
+}
+const activeMods = () => Object.keys(mods).filter((k) => mods[k]);
+function consumeMods() { for (const k in mods) if (mods[k] === 1) mods[k] = 0; paintMods(); }
+
+function pressKey(k, extra = []) {
+  const m = [...new Set([...extra, ...activeMods()])];
+  send({ t: 'k', k, m });
+  consumeMods();
+}
+
+function typed(text) {
+  if (!text) return;
+  if (activeMods().length && text.length === 1) pressKey(text.toLowerCase());
+  else send({ t: 'x', s: text });
+}
+
+// F1–F12
+$('#fkeys').innerHTML = Array.from({ length: 12 }, (_, i) => `<button data-key="f${i + 1}">F${i + 1}</button>`).join('');
+
+/**
+ * Captura de lo que se escribe con el teclado del iPhone. El campo siempre conserva un carácter
+ * invisible para que iOS emita "borrar" aun cuando no hay texto.
+ */
+const SENTINEL = '​';
+function attachTyping(el) {
+  const reset = () => { el.value = SENTINEL; try { el.setSelectionRange(1, 1); } catch { /* */ } };
+  reset();
+  el.addEventListener('focus', () => setTimeout(reset, 0));
+  el.addEventListener('beforeinput', (e) => {
+    const t = e.inputType;
+    let handled = true;
+    if (t === 'insertText' || t === 'insertReplacementText' || t === 'insertFromPaste' || t === 'insertFromDictation') {
+      typed(e.data ?? e.dataTransfer?.getData('text/plain') ?? '');
+    } else if (t === 'insertLineBreak' || t === 'insertParagraph') pressKey('enter');
+    else if (t === 'deleteContentBackward') pressKey('backspace');
+    else if (t === 'deleteContentForward') pressKey('delete');
+    else if (t === 'deleteWordBackward') pressKey('backspace', ['ctrl']);
+    else handled = false;
+    if (handled) e.preventDefault();
+  });
+  // Respaldo por si algún evento no fue cancelable
+  el.addEventListener('input', () => {
+    const v = el.value;
+    if (v === SENTINEL) return;
+    if (v.startsWith(SENTINEL) && v.length > 1) typed(v.slice(1));
+    else if (v.length < 1) pressKey('backspace');
+    reset();
+  });
+}
+attachTyping($('#type'));
+attachTyping($('#scr-type'));
+
+// Botones de teclas (con data-key / data-mods). data-repeat = mantener para repetir.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-key]');
+  if (!b || b.hasAttribute('data-repeat')) return;
+  haptic();
+  pressKey(b.dataset.key, b.dataset.mods ? b.dataset.mods.split(',') : []);
+});
+$$('[data-repeat]').forEach((b) => {
+  let t1, t2;
+  const stop = () => { clearTimeout(t1); clearInterval(t2); };
+  b.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); haptic(); pressKey(b.dataset.key);
+    t1 = setTimeout(() => (t2 = setInterval(() => pressKey(b.dataset.key), 110)), 420);
+  });
+  b.addEventListener('pointerup', stop); b.addEventListener('pointercancel', stop); b.addEventListener('pointerleave', stop);
+});
+
+// ---------------------------------------------------------------- energía
+
+async function confirmDlg(text) {
+  const d = $('#confirm');
+  $('#confirm-t').textContent = text;
+  d.showModal();
+  return new Promise((res) => d.addEventListener('close', () => res(d.returnValue === 'yes'), { once: true }));
+}
+
+$$('[data-power]').forEach((b) => b.addEventListener('click', async () => {
+  haptic();
+  if (b.dataset.confirm && !(await confirmDlg(b.dataset.confirm))) return;
+  try {
+    await api('/api/power/' + b.dataset.power, 'POST');
+    const msg = { shutdown: 'Apagando en 5 s…', restart: 'Reiniciando en 5 s…', sleep: 'Suspendiendo…', lock: 'Bloqueada', monitor_off: 'Pantalla apagada' };
+    toast(msg[b.dataset.power] || 'Listo');
+  } catch (err) { toast('Error: ' + err.message); }
+}));
+
+// ---------------------------------------------------------------- pantalla remota
+
+const PRESETS = [
+  { n: 'Rápido', w: 960, q: 50 },
+  { n: 'HD', w: 1280, q: 60 },
+  { n: 'Nítido', w: 1920, q: 72 },
+];
+let sws = null, monIdx = +store.get('mon', 0), monitors = [];
+const canvas = $('#screen'), ctx2d = canvas.getContext('2d', { alpha: false });
+const stage = $('#stage');
+const view = { s: 1, x: 0, y: 0, fitS: 1 };
+
+function streamSettings() {
+  const p = PRESETS[S.preset] || PRESETS[1];
+  return { mon: monIdx, w: p.w, q: p.q };
+}
+
+function startStream() {
+  if (sws || !S.token || !wsReady || document.hidden) return;
+  const s = new WebSocket(WS_BASE + '/stream?t=' + encodeURIComponent(S.token));
+  s.binaryType = 'blob';
+  sws = s;
+  $('#scr-msg').hidden = false;
+  s.onopen = () => { s.send(JSON.stringify(streamSettings())); s.send('n'); };
+  s.onmessage = async (ev) => {
+    if (typeof ev.data === 'string') {
+      const m = JSON.parse(ev.data);
+      if (m.t === 'meta') { monitors = m.monitors; monIdx = m.mon; paintScrBar(); }
+      return;
+    }
+    try {
+      const bmp = await createImageBitmap(ev.data);
+      if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
+        canvas.width = bmp.width; canvas.height = bmp.height;
+        canvas.style.width = bmp.width + 'px'; canvas.style.height = bmp.height + 'px';
+        fit();
+      }
+      ctx2d.drawImage(bmp, 0, 0);
+      bmp.close();
+      $('#scr-msg').hidden = true;
+    } catch { /* frame corrupto */ }
+    if (sws === s && s.readyState === 1) s.send('n');
+  };
+  s.onclose = () => {
+    if (sws !== s) return;
+    sws = null;
+    if (S.tab === 'scr') setTimeout(startStream, 1000);
+  };
+}
+
+function stopStream() {
+  if (!sws) return;
+  const s = sws; sws = null; s.onclose = null; s.close();
+}
+
+function applyView() {
+  canvas.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.s})`;
+}
+
+function clampView() {
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const cw = canvas.width * view.s, ch = canvas.height * view.s;
+  view.x = cw <= W ? (W - cw) / 2 : Math.min(0, Math.max(W - cw, view.x));
+  view.y = ch <= H ? (H - ch) / 2 : Math.min(0, Math.max(H - ch, view.y));
+}
+
+function fit() {
+  if (!canvas.width) return;
+  const W = stage.clientWidth, H = stage.clientHeight;
+  view.fitS = view.s = Math.min(W / canvas.width, H / canvas.height);
+  clampView(); applyView();
+}
+window.addEventListener('resize', () => setTimeout(fit, 120));
+
+function paintScrBar() {
+  $('#scr-mode').textContent = scrMode === 'direct' ? '👆 Tocar' : '🖱 Trackpad';
+  $('#scr-wheel').classList.toggle('on', wheelMode);
+  $('#scr-mon').textContent = '🖥 ' + (monIdx + 1) + (monitors.length > 1 ? '/' + monitors.length : '');
+  $('#scr-q').textContent = (PRESETS[S.preset] || PRESETS[1]).n;
+}
+
+let scrMode = store.get('scrmode', 'direct'), wheelMode = false;
+$('#scr-mode').onclick = () => { scrMode = scrMode === 'direct' ? 'pad' : 'direct'; store.set('scrmode', scrMode); haptic(); paintScrBar(); };
+$('#scr-wheel').onclick = () => { wheelMode = !wheelMode; haptic(); paintScrBar(); };
+$('#scr-mon').onclick = () => {
+  if (monitors.length < 2) return toast('Hay un solo monitor');
+  monIdx = (monIdx + 1) % monitors.length; store.set('mon', monIdx);
+  sws?.send(JSON.stringify(streamSettings())); haptic(); paintScrBar();
+};
+$('#scr-q').onclick = () => {
+  S.preset = (S.preset + 1) % PRESETS.length; store.set('preset', S.preset);
+  sws?.send(JSON.stringify(streamSettings())); haptic(); paintScrBar();
+};
+$('#scr-fit').onclick = () => { haptic(); fit(); };
+$('#scr-kbd').onclick = () => { $('#scr-type').focus(); };
+paintScrBar();
+
+/** Posición normalizada (0–1) dentro de la pantalla remota para un punto del iPhone. */
+function toRemote(x, y) {
+  const r = canvas.getBoundingClientRect();
+  return { x: Math.min(1, Math.max(0, (x - r.left) / r.width)), y: Math.min(1, Math.max(0, (y - r.top) / r.height)) };
+}
+
+// Gestos sobre la pantalla: 2 dedos = zoom/desplazar la vista. 1 dedo depende del modo.
+{
+  let g = null;
+  const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  const mid = (a, b) => ({ x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 });
+
+  stage.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const t = e.touches;
+    if (t.length >= 2) {
+      if (g && g.drag) click('left', 'up');
+      if (g) clearTimeout(g.lp);
+      const m = mid(t[0], t[1]);
+      g = { mode: 'pinch', d0: dist(t[0], t[1]), s0: view.s, m0: m, x0: view.x, y0: view.y, moved: 99 };
+      return;
+    }
+    if (g) return;
+    const p = { x: t[0].clientX, y: t[0].clientY };
+    g = { mode: 'one', start: p, last: p, t0: performance.now(), moved: 0, drag: false, lp: 0 };
+    if (scrMode === 'direct') {
+      const r = toRemote(p.x, p.y);
+      if (wheelMode) absMove(r.x, r.y);
+      // Mantener = clic derecho
+      g.lp = setTimeout(() => {
+        if (g && g.mode === 'one' && g.moved < 10 && !wheelMode) {
+          g.done = true; haptic(); absMove(r.x, r.y); flush(); click('right');
+        }
+      }, 500);
+    } else {
+      g.lp = setTimeout(() => {
+        if (g && g.mode === 'one' && g.moved < 10) { g.drag = true; haptic(); click('left', 'down'); }
+      }, 450);
+    }
+  }, { passive: false });
+
+  stage.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    if (!g) return;
+    const t = e.touches;
+    if (g.mode === 'pinch') {
+      if (t.length < 2) return;
+      const m = mid(t[0], t[1]);
+      const s = Math.min(Math.max(g.s0 * dist(t[0], t[1]) / g.d0, view.fitS), view.fitS * 6);
+      // Mantener fijo el punto bajo los dedos
+      const r = stage.getBoundingClientRect();
+      const ix = (g.m0.x - r.left - g.x0) / g.s0, iy = (g.m0.y - r.top - g.y0) / g.s0;
+      view.s = s;
+      view.x = m.x - r.left - ix * s;
+      view.y = m.y - r.top - iy * s;
+      clampView(); applyView();
+      return;
+    }
+    const p = { x: t[0].clientX, y: t[0].clientY };
+    const dx = p.x - g.last.x, dy = p.y - g.last.y;
+    g.last = p;
+    g.moved += Math.hypot(dx, dy);
+    if (g.moved > 10) clearTimeout(g.lp);
+    if (g.done) return;
+    if (wheelMode) { addScroll(dx, dy); return; }
+    if (scrMode === 'direct') {
+      if (g.moved < 10) return;
+      if (!g.drag) {
+        const r0 = toRemote(g.start.x, g.start.y);
+        absMove(r0.x, r0.y); flush(); click('left', 'down'); g.drag = true;
+      }
+      const r = toRemote(p.x, p.y); absMove(r.x, r.y);
+    } else {
+      // Trackpad sobre la imagen: el movimiento se escala al tamaño real de la pantalla remota
+      const mon = monitors[monIdx];
+      const k = mon ? mon.w / (canvas.width * view.s) : 1;
+      pend.dx += dx * k * Math.max(1, S.sens * 0.7); pend.dy += dy * k * Math.max(1, S.sens * 0.7); queueFlush();
+    }
+  }, { passive: false });
+
+  const end = (e) => {
+    e.preventDefault();
+    if (!g) return;
+    if (e.touches.length > 0) return;
+    clearTimeout(g.lp);
+    if (g.mode === 'one' && !g.done) {
+      const dur = performance.now() - g.t0;
+      if (g.drag) { flush(); click('left', 'up'); }
+      else if (g.moved < 10 && dur < 350 && !wheelMode) {
+        haptic();
+        if (scrMode === 'direct') { const r = toRemote(g.start.x, g.start.y); absMove(r.x, r.y); flush(); }
+        click('left');
+      }
+    }
+    g = null;
+  };
+  stage.addEventListener('touchend', end, { passive: false });
+  stage.addEventListener('touchcancel', end, { passive: false });
+
+  // Mouse (pruebas desde una PC): clic = clic en ese punto
+  stage.addEventListener('click', (e) => {
+    const r = toRemote(e.clientX, e.clientY); absMove(r.x, r.y); flush(); click('left');
+  });
+}
+
+// ---------------------------------------------------------------- ajustes
+
+const dlg = $('#settings');
+$('#open-settings').onclick = () => {
+  $('#sens').value = S.sens; $('#sens-v').textContent = S.sens.toFixed(1);
+  $('#scrollsp').value = S.scroll; $('#scroll-v').textContent = S.scroll.toFixed(1);
+  $('#natural').checked = S.natural;
+  $('#shortcut').value = S.shortcut;
+  dlg.showModal();
+};
+$('#sens').oninput = (e) => { S.sens = +e.target.value; store.set('sens', S.sens); $('#sens-v').textContent = S.sens.toFixed(1); };
+$('#scrollsp').oninput = (e) => { S.scroll = +e.target.value; store.set('scroll', S.scroll); $('#scroll-v').textContent = S.scroll.toFixed(1); };
+$('#natural').onchange = (e) => { S.natural = e.target.checked; store.set('natural', S.natural ? '1' : '0'); };
+$('#shortcut').onchange = (e) => { S.shortcut = e.target.value.trim() || 'Encender PC'; store.set('shortcut', S.shortcut); };
+$('#unpair').onclick = () => { dlg.close(); unpair(); };
+
+// ---------------------------------------------------------------- ciclo de vida
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { stopStream(); return; }
+  if (!ws) scheduleCheck(0);
+  else if (S.tab === 'scr') startStream();
+});
+window.addEventListener('pageshow', () => { if (!ws) scheduleCheck(0); });
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => { /* sin modo offline */ });
+}
+
+setTab('pad');
+show(S.token ? 'main' : 'off');
+check();

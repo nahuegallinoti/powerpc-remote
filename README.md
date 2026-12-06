@@ -1,0 +1,128 @@
+# PowerPC
+
+Encendé tu PC de escritorio desde el iPhone y usalo como **mouse, teclado, control multimedia y pantalla remota**.
+Pensado para uso personal en la red de tu casa: no se publica en la App Store y no pasa nada por internet.
+
+```
+ iPhone (web app en la pantalla de inicio)          PC con Windows
+┌──────────────────────────────┐   Wi-Fi / LAN   ┌──────────────────────────────┐
+│ Mouse · Teclado · Pantalla · │ ◄─ HTTPS + WS ─►│ PowerPC.exe (bandeja)        │
+│ Control · Encender           │                 │ SendInput · captura · energía │
+└──────────────┬───────────────┘                 └──────────────▲───────────────┘
+               │ abre el atajo "Encender PC"                    │ paquete mágico
+               ▼                                                │ (Wake-on-LAN)
+        App Atajos + app WOL ───────────────────────────────────┘
+```
+
+## Qué hace
+
+| Pestaña | Funciones |
+|---|---|
+| **Mouse** | Trackpad: 1 dedo mueve, toque = clic, 2 dedos = scroll, toque con 2 = clic derecho, toque con 3 = clic medio, mantener = arrastrar. Botones Izq/medio/Der. |
+| **Teclado** | Escribe en vivo con el teclado del iPhone (acentos, ñ, emojis, dictado). Ctrl/Alt/Shift/Win (1 toque = una vez, 2 toques = fijo), flechas, F1–F12, atajos (copiar, pegar, deshacer…). |
+| **Pantalla** | Ves la pantalla de la PC (≈15 fps por la red local) y la manejás tocando: toque = clic ahí, mantener = clic derecho, arrastrar = arrastrar, pellizcar = zoom. Modo trackpad, modo rueda, teclado, varios monitores, 3 calidades. En horizontal ocupa toda la pantalla. |
+| **Control** | Play/pausa, anterior/siguiente, volumen. Alt+Tab, escritorio, maximizar… Bloquear, apagar pantalla, suspender, reiniciar, apagar. |
+| **Encender** | Si la PC está apagada la app lo detecta y muestra un botón de encendido (ver [Encender](#encender-wake-on-lan)). |
+
+## Stack y por qué
+
+- **Agente en la PC: C# / .NET 10 (WinForms + Kestrel).** Acceso directo a Win32 (`SendInput`, GDI, energía), un solo `.exe` de ~0,4 MB, ícono en la bandeja, servidor HTTP/WebSocket integrado.
+- **App del iPhone: web app instalable (PWA), HTML/CSS/JS sin dependencias**, servida por el propio agente.
+  Una app nativa sin App Store obliga a tener una Mac y a re-firmarla cada 7 días; la PWA se instala desde Safari
+  en un minuto, se ve a pantalla completa con su ícono y no caduca.
+- **HTTPS con una CA local** que genera el agente: el iPhone la instala una vez y así la app funciona cifrada y
+  **sin conexión** (service worker), que es lo que permite mostrar el botón de encender cuando la PC está apagada.
+- **Pantalla:** JPEG por WebSocket con control de flujo (el teléfono pide el siguiente frame cuando terminó de dibujar), así nunca se acumula retraso; si la pantalla no cambia, no se reenvía.
+
+## Instalación
+
+### 1. En la PC (una vez)
+
+Requisitos: Windows 10/11 y el [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```powershell
+git clone https://github.com/nahuegallinoti/powerpc-remote.git
+cd powerpc-remote
+.\scripts\install.ps1
+```
+
+El instalador pide permisos de administrador y:
+- compila y copia el agente a `%LOCALAPPDATA%\PowerPC`,
+- crea la tarea programada **PowerPC Agent** que lo inicia al entrar a Windows (elevada, para poder controlar también ventanas de administrador),
+- abre los puertos **7700/7701 solo para la red local** en el firewall,
+- lo inicia y muestra la ventana **Vincular iPhone** (QR + PIN).
+
+Opcional: `.\scripts\install.ps1 -DisableFastStartup` desactiva el *inicio rápido* de Windows, que en algunas placas impide encender por red.
+
+### 2. En el iPhone (una vez)
+
+1. Con el iPhone en el mismo Wi-Fi, escaneá el **QR** con la cámara → se abre la página de configuración.
+2. **Descargar certificado** → Ajustes → General → VPN y gestión de dispositivos → instalar *PowerPC Local CA*.
+   Después Ajustes → General → Información → Ajustes de confianza de certificados → activarlo.
+3. **Abrir PowerPC** → Compartir → **Agregar a pantalla de inicio**.
+4. Abrila desde el ícono e ingresá el **PIN** que muestra la PC.
+
+> Sin el certificado también funciona (botón “Usar sin certificado”), pero sin modo offline: con la PC apagada la app no abre y el encendido lo hacés directo desde el atajo.
+
+### Encender (Wake-on-LAN)
+
+iOS **no permite** que una web, ni una app instalada por fuera de la App Store, envíe paquetes *broadcast* (Apple exige un permiso especial que solo da a apps publicadas). Por eso el encendido lo hace un **Atajo**, y el botón de PowerPC lo ejecuta:
+
+1. Instalá gratis [Wake Me Up – Wake-on-LAN](https://apps.apple.com/app/wake-me-up-wake-on-lan/id1465416032) (o cualquier app WOL con acciones para Atajos, p. ej. WakeCast o RemoteBoot WOL).
+2. Cargá tu PC con la **MAC** y el **broadcast** que muestra PowerPC → pestaña **Control** (abajo de todo).
+3. En **Atajos** creá un atajo llamado **`Encender PC`** con la acción “Wake” de esa app. (Se puede cambiar el nombre en Ajustes ⚙︎ de PowerPC.)
+
+Además, en la PC:
+- **BIOS/UEFI:** activá *Wake on LAN* / *Power On By PCI-E* y desactivá *ErP / EuP Ready* si existe.
+- **Placa de red** (Administrador de dispositivos → Ethernet → Opciones avanzadas): *Activar en Magic Packet* y *Reactivar en Magic Packet desde S5* → Habilitado.
+- La PC tiene que estar **por cable** (el Wi-Fi casi nunca despierta una PC apagada).
+
+**Recomendado:** en el router, reservá una IP fija para la PC (reserva DHCP). Si la IP cambia, la app del iPhone queda apuntando a la vieja.
+
+## Seguridad
+
+- Todo se queda en la red local; el firewall solo acepta conexiones de tu subred.
+- El teléfono se vincula con un PIN de 6 dígitos (con bloqueo tras 5 intentos fallidos) y recibe un token aleatorio de 192 bits. Bandeja → **Desvincular todos los dispositivos** genera PIN y token nuevos.
+- Token, PIN y la clave de la CA quedan solo en `%APPDATA%\PowerPC` (nunca en el repo).
+- Límites de Windows: la pantalla de bloqueo, Ctrl+Alt+Supr y los diálogos de UAC están en el “escritorio seguro” y no se pueden controlar de forma remota.
+
+## Uso desde fuera de casa
+
+No está expuesto a internet a propósito. Si lo necesitás, instalá [Tailscale](https://tailscale.com) en la PC y el iPhone y abrí `http://<ip-tailscale>:7700/`. (Encender desde fuera requiere un dispositivo siempre prendido en tu red que mande el paquete.)
+
+## Para jugar o ver video
+
+La pantalla de PowerPC alcanza para manejar el escritorio. Para juegos o video fluido a 60 fps usá
+[Sunshine](https://github.com/LizardByte/Sunshine) en la PC + [Moonlight](https://moonlight-stream.org) en el iPhone (ambos gratis); conviven sin problema con PowerPC.
+
+## Estructura
+
+```
+agent/                 Agente de Windows (.NET 10)
+  Program.cs           Arranque, instancia única
+  Server.cs            HTTP/HTTPS + WebSockets (/ws control, /stream pantalla), API
+  Input.cs             Mouse y teclado (SendInput, Unicode)
+  Screen.cs            Captura GDI + cursor + JPEG
+  Power.cs             Bloquear, suspender, apagar, reiniciar
+  Certs.cs             CA local y certificado del servidor (se renueva si cambia la IP)
+  Config.cs            Token, PIN, puertos (%APPDATA%\PowerPC\config.json)
+  TrayApp.cs           Ícono de bandeja y ventana de vinculación (QR + PIN)
+  wwwroot/             Web app del iPhone (embebida en el .exe)
+scripts/
+  install.ps1          Compila, instala, inicio automático, firewall
+  uninstall.ps1        Desinstala (-Purge borra también configuración y certificados)
+```
+
+Desarrollo: `dotnet run --project agent` y abrí `http://localhost:7700/` en el navegador (con el mouse también funciona).
+
+## Protocolo (por si querés extenderlo)
+
+`/ws?t=TOKEN` recibe JSON:
+`{t:"m",dx,dy}` mover · `{t:"a",x,y,mon}` posición absoluta (0–1) · `{t:"b",b:"left|right|middle",a:"click|down|up|double"}` ·
+`{t:"s",dx,dy}` rueda · `{t:"x",s:"texto"}` escribir · `{t:"k",k:"enter",m:["ctrl"]}` tecla.
+
+`/stream?t=TOKEN` envía frames JPEG binarios; el cliente responde `"n"` por cada frame dibujado y puede mandar `{mon,w,q}` para cambiar monitor, ancho y calidad.
+
+## Licencia
+
+MIT

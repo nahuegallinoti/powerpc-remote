@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b0e">
+  <title>Configurar PowerPC</title>
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+  <style>
+    body { overflow: auto; -webkit-user-select: text; user-select: text; }
+    .wrap { max-width: 520px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 28px) 20px 60px; }
+    .step { background: var(--s1); border: 1px solid var(--line); border-radius: 20px; padding: 18px; margin: 14px 0; }
+    .step h2 { font-size: 17px; margin: 0 0 8px; display: flex; gap: 10px; align-items: center; }
+    .n { width: 26px; height: 26px; border-radius: 50%; background: var(--acc); color: var(--acc-ink); display: grid; place-items: center; font-size: 14px; flex: none; }
+    ol { padding-left: 20px; margin: 8px 0; color: #c9c9d2; font-size: 15px; line-height: 1.55; }
+    .btn { display: block; text-align: center; text-decoration: none; color: inherit; margin-top: 12px; }
+    .btn.primary { color: var(--acc-ink); }
+    .ok { color: var(--acc); } .bad { color: #f5c451; }
+    code { background: var(--s2); padding: 1px 6px; border-radius: 6px; font-size: 14px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo"><svg viewBox="0 0 24 24"><path d="M7.5 6.3a8 8 0 1 0 9 0"/><path d="M12 3v8"/></svg></div>
+  <h1>PowerPC en tu iPhone</h1>
+  <p class="muted">Tres pasos, una sola vez. Hacelos desde <b>Safari</b>.</p>
+
+  <div class="step">
+    <h2><span class="n">1</span>Confiar en tu PC</h2>
+    <p class="muted small">Un certificado propio, generado por tu PC, para que la app funcione cifrada y sin conexión.</p>
+    <a class="btn primary" href="/ca.cer">Descargar certificado</a>
+    <ol>
+      <li>Tocá <b>Permitir</b> → <b>Cerrar</b>.</li>
+      <li><b>Ajustes</b> → <b>General</b> → <b>VPN y gestión de dispositivos</b> → <i>PowerPC Local CA</i> → <b>Instalar</b>.</li>
+      <li><b>Ajustes</b> → <b>General</b> → <b>Información</b> → <b>Ajustes de confianza de certificados</b> → activá <i>PowerPC Local CA</i>.</li>
+    </ol>
+    <p class="small" id="cert-state">Comprobando…</p>
+  </div>
+
+  <div class="step">
+    <h2><span class="n">2</span>Instalar la app</h2>
+    <ol>
+      <li>Abrí la app segura con el botón de abajo.</li>
+      <li>Tocá <b>Compartir</b> <span aria-hidden="true">⬆︎</span> → <b>Agregar a pantalla de inicio</b>.</li>
+      <li>Abrila desde el ícono y escribí el PIN que muestra la PC.</li>
+    </ol>
+    <a class="btn primary" id="open-secure" href="#">Abrir PowerPC</a>
+    <a class="btn ghost small" id="open-plain" href="/">Usar sin certificado (sin modo offline)</a>
+  </div>
+
+  <div class="step">
+    <h2><span class="n">3</span>Encender desde el iPhone</h2>
+    <p class="muted small">iOS no deja que una web (ni una app sin publicar) mande el “paquete mágico” de Wake-on-LAN,
+      así que el encendido lo hace un <b>Atajo</b>, y PowerPC lo ejecuta con su botón de encendido.</p>
+    <ol>
+      <li>Instalá gratis <a href="https://apps.apple.com/app/wake-me-up-wake-on-lan/id1465416032" style="color:var(--acc)">Wake Me Up</a>
+        (o cualquier app de Wake-on-LAN con acciones para Atajos).</li>
+      <li>Agregá tu PC con la <b>MAC</b> y el <b>broadcast</b> que aparecen en PowerPC → pestaña <b>Control</b> (abajo de todo).</li>
+      <li>En <b>Atajos</b> creá un atajo llamado <code>Encender PC</code> con la acción “Wake” de esa app.</li>
+    </ol>
+  </div>
+
+  <p class="muted small">Todo queda dentro de tu red Wi-Fi. Nada pasa por internet.</p>
+</div>
+<script>
+(async () => {
+  let https = 7701;
+  try { const p = await (await fetch('/api/ping', { cache: 'no-store' })).json(); https = p.httpsPort || https; } catch {}
+  const secure = `https://${location.hostname}:${https}/`;
+  document.getElementById('open-secure').href = secure;
+  const st = document.getElementById('cert-state');
+  const test = async () => {
+    try {
+      await fetch(secure + 'api/ping', { cache: 'no-store', mode: 'cors' });
+      st.innerHTML = '<span class="ok">✓ Certificado confiable. Seguí con el paso 2.</span>';
+      return true;
+    } catch {
+      st.innerHTML = '<span class="bad">Todavía no es confiable. Completá los 3 pasos y volvé a esta página.</span>';
+      return false;
+    }
+  };
+  if (location.protocol === 'https:') { st.innerHTML = '<span class="ok">✓ Ya estás en la versión segura.</span>'; return; }
+  if (!(await test())) {
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) test(); });
+  }
+})();
+</script>
+</body>
+</html>

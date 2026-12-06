@@ -1,0 +1,269 @@
+using System.Net.WebSockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.StaticFiles;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.FileProviders;
+
+namespace PowerPC.Agent;
+
+public sealed class Server(Config cfg, Certs certs)
+{
+    WebApplication? _app;
+    static int _clients;
+    public static int Clients => _clients;
+    public static event Action? ClientsChanged;
+
+    // Anti fuerza bruta del PIN
+    int _pinFailures;
+    DateTime _pinLockedUntil = DateTime.MinValue;
+    readonly Lock _pinGate = new();
+
+    public async Task StartAsync()
+    {
+        var builder = WebApplication.CreateSlimBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.ConfigureKestrel(k =>
+        {
+            k.ListenAnyIP(cfg.HttpPort);
+            k.ListenAnyIP(cfg.HttpsPort, o => o.UseHttps(h => h.ServerCertificateSelector = (_, _) => certs.Current));
+        });
+        var app = builder.Build();
+        _app = app;
+
+        var files = new ManifestEmbeddedFileProvider(typeof(Server).Assembly, "wwwroot");
+        var types = new FileExtensionContentTypeProvider();
+        types.Mappings[".webmanifest"] = "application/manifest+json";
+
+        app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15) });
+        app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
+        app.UseStaticFiles(new StaticFileOptions
+        {
+            FileProvider = files,
+            ContentTypeProvider = types,
+            OnPrepareResponse = c => c.Context.Response.Headers.CacheControl = "no-cache",
+        });
+
+        app.MapGet("/ca.cer", () => Results.File(certs.CaDer, "application/x-x509-ca-cert", "PowerPC-CA.cer"));
+
+        app.MapGet("/api/ping", (HttpContext ctx) =>
+        {
+            // CORS solo para que setup.html (http) pueda comprobar si el certificado HTTPS ya es confiable.
+            ctx.Response.Headers.AccessControlAllowOrigin = "*";
+            return Results.Json(new { ok = true, name = Environment.MachineName, httpsPort = cfg.HttpsPort, httpPort = cfg.HttpPort });
+        });
+
+        app.MapPost("/api/pair", async (HttpContext ctx) =>
+        {
+            var body = await JsonSerializer.DeserializeAsync<JsonElement>(ctx.Request.Body);
+            var pin = body.TryGetProperty("pin", out var p) ? p.GetString() ?? "" : "";
+            lock (_pinGate)
+            {
+                if (DateTime.UtcNow < _pinLockedUntil)
+                    return Results.Json(new { error = "Demasiados intentos. Esperá un minuto." }, statusCode: 429);
+                if (CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(pin), Encoding.UTF8.GetBytes(cfg.Pin)))
+                {
+                    _pinFailures = 0;
+                    return Results.Json(new { token = cfg.Token, name = Environment.MachineName });
+                }
+                if (++_pinFailures >= 5) { _pinFailures = 0; _pinLockedUntil = DateTime.UtcNow.AddMinutes(1); }
+                return Results.Json(new { error = "PIN incorrecto" }, statusCode: 401);
+            }
+        });
+
+        app.MapGet("/api/info", (HttpContext ctx) =>
+        {
+            if (!Authorized(ctx)) return Results.Unauthorized();
+            return Results.Json(new
+            {
+                name = Environment.MachineName,
+                version = typeof(Server).Assembly.GetName().Version?.ToString(3),
+                nics = NetInfo.Lan(),
+                monitors = ScreenCapture.Monitors(),
+            });
+        });
+
+        app.MapPost("/api/power/{action}", (HttpContext ctx, string action) =>
+        {
+            if (!Authorized(ctx)) return Results.Unauthorized();
+            return Power.Run(action) ? Results.Json(new { ok = true }) : Results.NotFound();
+        });
+
+        app.Map("/ws", async ctx =>
+        {
+            if (!ctx.WebSockets.IsWebSocketRequest || !Authorized(ctx)) { ctx.Response.StatusCode = 401; return; }
+            using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
+            Track(+1);
+            try { await ControlLoop(ws, ctx.RequestAborted); }
+            catch (Exception) { /* desconexión */ }
+            finally { Track(-1); }
+        });
+
+        app.Map("/stream", async ctx =>
+        {
+            if (!ctx.WebSockets.IsWebSocketRequest || !Authorized(ctx)) { ctx.Response.StatusCode = 401; return; }
+            using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
+            try { await StreamLoop(ws, ctx.RequestAborted); }
+            catch (Exception) { /* desconexión */ }
+        });
+
+        await app.StartAsync();
+    }
+
+    public Task StopAsync() => _app?.StopAsync() ?? Task.CompletedTask;
+
+    static void Track(int d) { Interlocked.Add(ref _clients, d); ClientsChanged?.Invoke(); }
+
+    bool Authorized(HttpContext ctx)
+    {
+        string? t = ctx.Request.Query["t"];
+        if (string.IsNullOrEmpty(t))
+        {
+            var h = ctx.Request.Headers.Authorization.ToString();
+            if (h.StartsWith("Bearer ", StringComparison.Ordinal)) t = h[7..];
+        }
+        return !string.IsNullOrEmpty(t) &&
+               CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(t), Encoding.UTF8.GetBytes(cfg.Token));
+    }
+
+    static async Task<string?> ReceiveText(WebSocket ws, byte[] buf, CancellationToken ct)
+    {
+        using var ms = new MemoryStream();
+        while (true)
+        {
+            var r = await ws.ReceiveAsync(buf, ct);
+            if (r.MessageType == WebSocketMessageType.Close) return null;
+            ms.Write(buf, 0, r.Count);
+            if (r.EndOfMessage) return Encoding.UTF8.GetString(ms.GetBuffer(), 0, (int)ms.Length);
+        }
+    }
+
+    // ------------------------------------------------------------------ control (mouse/teclado)
+
+    static async Task ControlLoop(WebSocket ws, CancellationToken ct)
+    {
+        var buf = new byte[16 * 1024];
+        while (ws.State == WebSocketState.Open)
+        {
+            var text = await ReceiveText(ws, buf, ct);
+            if (text == null) break;
+            try { Handle(JsonDocument.Parse(text).RootElement); }
+            catch (Exception) { /* mensaje inválido: se ignora */ }
+        }
+    }
+
+    static int I(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.TryGetDouble(out var d) ? (int)Math.Round(d) : 0;
+    static double D(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.TryGetDouble(out var d) ? d : 0;
+    static string S(JsonElement e, string n) => e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
+
+    static void Handle(JsonElement m)
+    {
+        switch (S(m, "t"))
+        {
+            case "m": Input.MoveRelative(I(m, "dx"), I(m, "dy")); break;
+            case "a":
+            {
+                var mons = ScreenCapture.Monitors();
+                var mon = mons.ElementAtOrDefault(I(m, "mon")) ?? mons[0];
+                Input.MoveAbsolute(mon.X + (int)(Math.Clamp(D(m, "x"), 0, 1) * (mon.W - 1)),
+                    mon.Y + (int)(Math.Clamp(D(m, "y"), 0, 1) * (mon.H - 1)));
+                break;
+            }
+            case "b": Input.Button(S(m, "b"), S(m, "a")); break;
+            case "s": Input.Scroll(I(m, "dx"), I(m, "dy")); break;
+            case "x": Input.Text(S(m, "s")); break;
+            case "k":
+                var mods = m.TryGetProperty("m", out var arr) && arr.ValueKind == JsonValueKind.Array
+                    ? arr.EnumerateArray().Select(x => x.GetString() ?? "").ToList()
+                    : [];
+                Input.Press(S(m, "k"), mods);
+                break;
+        }
+    }
+
+    // ------------------------------------------------------------------ pantalla
+
+    async Task StreamLoop(WebSocket ws, CancellationToken ct)
+    {
+        int mon = 0, width = 1280, quality = cfg.JpegQuality;
+        var credits = 0;
+        var settingsChanged = true;
+        var gate = new SemaphoreSlim(0);
+        var stateLock = new Lock();
+
+        // Receptor: el cliente manda "n" (listo para otro frame) o JSON con ajustes.
+        var receiver = Task.Run(async () =>
+        {
+            var buf = new byte[4096];
+            while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested)
+            {
+                var text = await ReceiveText(ws, buf, ct);
+                if (text == null) break;
+                lock (stateLock)
+                {
+                    if (text == "n") credits = Math.Min(credits + 1, 3);
+                    else
+                    {
+                        try
+                        {
+                            var j = JsonDocument.Parse(text).RootElement;
+                            if (j.TryGetProperty("mon", out _)) mon = I(j, "mon");
+                            if (j.TryGetProperty("w", out _)) width = Math.Clamp(I(j, "w"), 320, 3840);
+                            if (j.TryGetProperty("q", out _)) quality = Math.Clamp(I(j, "q"), 20, 95);
+                            settingsChanged = true;
+                            credits = Math.Max(credits, 1);
+                        }
+                        catch { }
+                    }
+                }
+                gate.Release();
+            }
+            gate.Release();
+        }, ct);
+
+        using var cap = new ScreenCapture();
+        byte[]? lastHash = null;
+        var lastSent = DateTime.MinValue;
+
+        while (ws.State == WebSocketState.Open && !ct.IsCancellationRequested && !receiver.IsCompleted)
+        {
+            int m, w, q; bool changed;
+            lock (stateLock)
+            {
+                if (credits <= 0) { m = w = q = 0; changed = false; }
+                else { m = mon; w = width; q = quality; changed = settingsChanged; settingsChanged = false; }
+            }
+            if (w == 0) { await gate.WaitAsync(1000, ct); continue; }
+
+            var mons = ScreenCapture.Monitors();
+            var monitor = mons.ElementAtOrDefault(m) ?? mons[0];
+            if (changed)
+            {
+                var meta = JsonSerializer.SerializeToUtf8Bytes(
+                    new { t = "meta", mon = monitor.Index, w = monitor.W, h = monitor.H, monitors = mons }, JsonSerializerOptions.Web);
+                await ws.SendAsync(meta, WebSocketMessageType.Text, true, ct);
+                lastHash = null;
+            }
+
+            byte[] jpg;
+            try { jpg = cap.Grab(monitor, w, q); }
+            catch { await Task.Delay(500, ct); continue; } // p. ej. escritorio seguro / bloqueo
+
+            // Pantalla quieta: no reenviar el mismo frame (salvo un "latido" cada 2 s).
+            var hash = SHA1.HashData(jpg);
+            if (lastHash != null && hash.AsSpan().SequenceEqual(lastHash) && DateTime.UtcNow - lastSent < TimeSpan.FromSeconds(2))
+            {
+                await Task.Delay(50, ct);
+                continue;
+            }
+            lastHash = hash;
+            lock (stateLock) credits--;
+            await ws.SendAsync(jpg, WebSocketMessageType.Binary, true, ct);
+            lastSent = DateTime.UtcNow;
+        }
+    }
+}
