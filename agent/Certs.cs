@@ -73,7 +73,10 @@ public sealed class Certs
     static (X509Certificate2, bool) LoadOrCreateCa()
     {
         var existing = LoadProtected(CaFile, X509KeyStorageFlags.Exportable);
-        if (existing != null && existing.Extensions.Any(e => e.Oid?.Value == NameConstraintsOid))
+        // Se reutiliza solo si sus restricciones son exactamente las actuales (si no, se emite una CA nueva).
+        var current = BuildNameConstraints().RawData;
+        if (existing != null && existing.Extensions.FirstOrDefault(e => e.Oid?.Value == NameConstraintsOid)?.RawData
+                .AsSpan().SequenceEqual(current) == true)
             return (existing, false);
 
         using var key = RSA.Create(2048);
@@ -93,7 +96,7 @@ public sealed class Certs
 
     /// <summary>
     /// Solo se permiten: el nombre de esta PC, *.local, localhost y rangos de IP privados
-    /// (192.168/16, 10/8, 172.16/12, 127/8 y 100.64/10 para Tailscale).
+    /// (192.168/16, 10/8, 172.16/12 y 127/8).
     /// </summary>
     static X509Extension BuildNameConstraints()
     {
@@ -104,7 +107,6 @@ public sealed class Certs
             ([10, 0, 0, 0], [255, 0, 0, 0]),
             ([172, 16, 0, 0], [255, 240, 0, 0]),
             ([127, 0, 0, 0], [255, 0, 0, 0]),
-            ([100, 64, 0, 0], [255, 192, 0, 0]),
         };
 
         var w = new AsnWriter(AsnEncodingRules.DER);

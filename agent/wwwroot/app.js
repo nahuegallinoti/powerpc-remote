@@ -18,6 +18,7 @@ const S = {
   natural: store.get('natural', '1') === '1',
   shortcut: store.get('shortcut', 'Encender PC'),
   preset: +store.get('preset', 1),
+  haptics: store.get('haptics', '1') === '1',
   tab: 'pad',
 };
 
@@ -32,7 +33,9 @@ const WS_BASE = (location.protocol === 'https:' ? 'wss://' : 'ws://') + location
 // ---------------------------------------------------------------- utilidades
 
 const hxl = $('#hxl');
-function haptic() { try { hxl.click(); } catch { /* sin soporte */ } }
+function haptic() { if (S.haptics) try { hxl.click(); } catch { /* sin soporte */ } }
+
+const icon = (id) => `<svg><use href="#i-${id}"/></svg>`;
 
 let toastT;
 function toast(msg, ms = 2200) {
@@ -139,6 +142,8 @@ $('#wake').addEventListener('click', () => {
   location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(S.shortcut);
 });
 
+$('#wake-help').addEventListener('click', () => { $('#help-name').textContent = S.shortcut; $('#help').showModal(); });
+
 // ---------------------------------------------------------------- vinculación
 
 $('#pair-form').addEventListener('submit', async (e) => {
@@ -172,6 +177,7 @@ async function loadInfo() {
       : `${i.name} · v${i.version}`;
     monitors = i.monitors;
     paintScreenBtn(i.screenOff);
+    if (i.volume) paintVol(i.volume);
   } catch { /* sin info */ }
 }
 
@@ -179,8 +185,8 @@ async function loadInfo() {
 function paintScreenBtn(off) {
   const b = $('#screen-btn');
   b.dataset.power = off ? 'monitor_on' : 'monitor_off';
-  b.textContent = off ? '☀️ Encender pantalla' : '🌙 Apagar pantalla';
-  b.classList.toggle('accent', !!off);
+  b.innerHTML = off ? icon('sun') + '<span>Encender pantalla</span>' : icon('moon') + '<span>Apagar pantalla</span>';
+  b.classList.toggle('on', !!off);
 }
 
 // ---------------------------------------------------------------- pestañas
@@ -193,7 +199,9 @@ function setTab(t) {
   $$('.tab').forEach((el) => (el.hidden = el.id !== 't-' + t));
   document.body.classList.toggle('scr', t === 'scr');
   if (t === 'scr') { startStream(); requestAnimationFrame(fit); } else stopStream();
-  if (t === 'ctl' && wsReady) loadInfo();
+  clearInterval(volPoll);
+  if (t === 'ctl' && wsReady) { loadInfo(); volPoll = setInterval(refreshVol, 3000); }
+  keepAwake(t === 'scr');
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
 
@@ -240,6 +248,14 @@ function trackpad(el, hooks = {}) {
   el.addEventListener('touchstart', (e) => {
     e.preventDefault();
     const now = performance.now();
+    const r = el.getBoundingClientRect();
+    for (const t of e.changedTouches) {
+      const d = document.createElement('i');
+      d.className = 'touch-dot';
+      d.style.left = t.clientX - r.left + 'px'; d.style.top = t.clientY - r.top + 'px';
+      el.appendChild(d); setTimeout(() => d.remove(), 500);
+    }
+    el.classList.add('used');
     if (!g) {
       g = { t0: now, max: 0, moved: 0, drag: false, lp: 0, last: centroid(e.touches), n: e.touches.length };
       g.lp = setTimeout(() => {
@@ -486,15 +502,21 @@ function fit() {
 window.addEventListener('resize', () => setTimeout(fit, 120));
 
 function paintScrBar() {
-  $('#scr-mode').textContent = scrMode === 'direct' ? '👆 Tocar' : '🖱 Trackpad';
+  $('#scr-mode').innerHTML = scrMode === 'direct' ? icon('touch') + '<span>Toque</span>' : icon('cursor') + '<span>Trackpad</span>';
   $('#scr-wheel').classList.toggle('on', wheelMode);
-  $('#scr-mon').textContent = '🖥 ' + (monIdx + 1) + (monitors.length > 1 ? '/' + monitors.length : '');
-  $('#scr-q').textContent = (PRESETS[S.preset] || PRESETS[1]).n;
+  $('#scr-mon').innerHTML = icon('monitor') + `<span>${monIdx + 1}${monitors.length > 1 ? '/' + monitors.length : ''}</span>`;
+  $('#scr-q').innerHTML = icon('hd') + `<span>${(PRESETS[S.preset] || PRESETS[1]).n}</span>`;
 }
 
 let scrMode = store.get('scrmode', 'direct'), wheelMode = false;
-$('#scr-mode').onclick = () => { scrMode = scrMode === 'direct' ? 'pad' : 'direct'; store.set('scrmode', scrMode); haptic(); paintScrBar(); };
-$('#scr-wheel').onclick = () => { wheelMode = !wheelMode; haptic(); paintScrBar(); };
+$('#scr-mode').onclick = () => {
+  scrMode = scrMode === 'direct' ? 'pad' : 'direct'; store.set('scrmode', scrMode); haptic(); paintScrBar();
+  toast(scrMode === 'direct' ? 'Toque: tocá donde quieras hacer clic' : 'Trackpad: deslizá para mover el cursor');
+};
+$('#scr-wheel').onclick = () => {
+  wheelMode = !wheelMode; haptic(); paintScrBar();
+  if (wheelMode) toast('Rueda: deslizá un dedo para hacer scroll');
+};
 $('#scr-mon').onclick = () => {
   if (monitors.length < 2) return toast('Hay un solo monitor');
   monIdx = (monIdx + 1) % monitors.length; store.set('mon', monIdx);
@@ -613,6 +635,84 @@ function toRemote(x, y) {
   });
 }
 
+// ---------------------------------------------------------------- volumen
+
+let volPoll = 0, volDragging = false, volSendT = 0, volMuted = false;
+const volEl = $('#vol');
+
+function paintVol(v) {
+  volMuted = v.muted;
+  if (!volDragging) volEl.value = v.level;
+  $('#vol-v').textContent = v.muted ? '—' : v.level;
+  const m = $('#mute');
+  m.innerHTML = icon(v.muted ? 'mute' : 'vol');
+  m.classList.toggle('muted', v.muted);
+  m.setAttribute('aria-label', v.muted ? 'Quitar silencio' : 'Silenciar');
+  volEl.style.background = '';
+}
+
+async function refreshVol() {
+  if (!wsReady || volDragging) return;
+  try { paintVol(await api('/api/volume')); } catch { /* sin audio */ }
+}
+
+volEl.addEventListener('input', () => {
+  volDragging = true;
+  $('#vol-v').textContent = volEl.value;
+  // Se manda como mucho cada 60 ms mientras se arrastra
+  if (!volSendT) volSendT = setTimeout(() => { volSendT = 0; send({ t: 'vol', v: +volEl.value }); }, 60);
+});
+volEl.addEventListener('change', () => {
+  send({ t: 'vol', v: +volEl.value });
+  volDragging = false; haptic();
+  setTimeout(refreshVol, 250);
+});
+$('#mute').addEventListener('click', () => {
+  haptic(); send({ t: 'mute', m: !volMuted });
+  setTimeout(refreshVol, 200);
+});
+
+// ---------------------------------------------------------------- portapapeles
+
+$('#clip-send').addEventListener('click', async () => {
+  haptic();
+  try {
+    const text = await navigator.clipboard.readText();
+    if (!text) return toast('El portapapeles del iPhone está vacío');
+    await api('/api/clipboard', 'POST', { text });
+    pressKey('v', ['ctrl']);
+    toast('Pegado en la PC');
+  } catch { toast('No se pudo leer el portapapeles del iPhone'); }
+});
+
+$('#clip-get').addEventListener('click', () => {
+  haptic();
+  // Safari exige escribir en el portapapeles dentro del toque: se le pasa una promesa.
+  const textP = api('/api/clipboard').then((j) => j.text || '');
+  const done = (t) => toast(t ? 'Copiado al iPhone' : 'El portapapeles de la PC está vacío');
+  if (window.ClipboardItem && navigator.clipboard.write) {
+    const blob = textP.then((t) => new Blob([t], { type: 'text/plain' }));
+    navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })])
+      .then(() => textP.then(done))
+      .catch(() => toast('No se pudo copiar al iPhone'));
+  } else {
+    textP.then((t) => navigator.clipboard.writeText(t).then(() => done(t)))
+      .catch(() => toast('No se pudo copiar al iPhone'));
+  }
+});
+
+// ---------------------------------------------------------------- pantalla del iPhone activa en "Pantalla"
+
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && !wakeLock && navigator.wakeLock && !document.hidden) {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => (wakeLock = null));
+    } else if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch { /* sin soporte */ }
+}
+
 // ---------------------------------------------------------------- ajustes
 
 const dlg = $('#settings');
@@ -620,12 +720,14 @@ $('#open-settings').onclick = () => {
   $('#sens').value = S.sens; $('#sens-v').textContent = S.sens.toFixed(1);
   $('#scrollsp').value = S.scroll; $('#scroll-v').textContent = S.scroll.toFixed(1);
   $('#natural').checked = S.natural;
+  $('#haptics').checked = S.haptics;
   $('#shortcut').value = S.shortcut;
   dlg.showModal();
 };
 $('#sens').oninput = (e) => { S.sens = +e.target.value; store.set('sens', S.sens); $('#sens-v').textContent = S.sens.toFixed(1); };
 $('#scrollsp').oninput = (e) => { S.scroll = +e.target.value; store.set('scroll', S.scroll); $('#scroll-v').textContent = S.scroll.toFixed(1); };
 $('#natural').onchange = (e) => { S.natural = e.target.checked; store.set('natural', S.natural ? '1' : '0'); };
+$('#haptics').onchange = (e) => { S.haptics = e.target.checked; store.set('haptics', S.haptics ? '1' : '0'); };
 $('#shortcut').onchange = (e) => { S.shortcut = e.target.value.trim() || 'Encender PC'; store.set('shortcut', S.shortcut); };
 $('#unpair').onclick = () => { dlg.close(); unpair(); };
 
@@ -634,7 +736,7 @@ $('#unpair').onclick = () => { dlg.close(); unpair(); };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { stopStream(); return; }
   if (!ws) scheduleCheck(0);
-  else if (S.tab === 'scr') startStream();
+  else if (S.tab === 'scr') { startStream(); keepAwake(true); }
 });
 window.addEventListener('pageshow', () => { if (!ws) scheduleCheck(0); });
 

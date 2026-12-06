@@ -112,6 +112,7 @@ public sealed class Server(Config cfg, Certs certs)
                 nics = NetInfo.Lan(),
                 monitors = ScreenCapture.Monitors(),
                 screenOff = Display.IsOff,
+                volume = Audio.Get(),
             });
         });
 
@@ -121,6 +122,22 @@ public sealed class Server(Config cfg, Certs certs)
             if (!Power.Run(action)) return Results.NotFound();
             bool? screenOff = action switch { "monitor_off" => true, "monitor_on" => false, _ => null };
             return Results.Json(new { ok = true, screenOff });
+        });
+
+        app.MapGet("/api/volume", (HttpContext ctx) =>
+            Authorized(ctx) ? Results.Json(Audio.Get()) : Results.Unauthorized());
+
+        app.MapGet("/api/clipboard", async (HttpContext ctx) =>
+            Authorized(ctx) ? Results.Json(new { text = await ClipboardBridge.GetText() }) : Results.Unauthorized());
+
+        app.MapPost("/api/clipboard", async (HttpContext ctx) =>
+        {
+            if (!Authorized(ctx)) return Results.Unauthorized();
+            var body = await JsonSerializer.DeserializeAsync<JsonElement>(ctx.Request.Body);
+            var text = body.TryGetProperty("text", out var t) ? t.GetString() ?? "" : "";
+            if (text.Length > 1_000_000) return Results.BadRequest();
+            await ClipboardBridge.SetText(text);
+            return Results.Json(new { ok = true });
         });
 
         app.Map("/ws", async ctx =>
@@ -212,6 +229,8 @@ public sealed class Server(Config cfg, Certs certs)
             case "b": Input.Button(S(m, "b"), S(m, "a")); break;
             case "s": Input.Scroll(I(m, "dx"), I(m, "dy")); break;
             case "x": Input.Text(S(m, "s")); break;
+            case "vol": Audio.Set(I(m, "v"), null); break;
+            case "mute": Audio.Set(null, m.TryGetProperty("m", out var mu) && mu.ValueKind == JsonValueKind.True); break;
             case "k":
                 var mods = m.TryGetProperty("m", out var arr) && arr.ValueKind == JsonValueKind.Array
                     ? arr.EnumerateArray().Select(x => x.GetString() ?? "").ToList()

@@ -33,8 +33,6 @@ public static class Display
     const uint LLMHF_INJECTED = 0x1, LLKHF_INJECTED = 0x10;
 
     // Los hooks de bajo nivel necesitan un hilo con bucle de mensajes: se instalan en el hilo de la UI (bandeja).
-    public static SynchronizationContext? Ui { get; set; }
-
     static readonly HookProc MouseProc = OnMouse, KeyProc = OnKey; // referencias vivas (evita que el GC los libere)
     static IntPtr _mouseHook, _keyHook;
     static volatile bool _off;
@@ -59,10 +57,7 @@ public static class Display
         Input.MoveRelative(-1, 0);
     }
 
-    static void RunOnUi(Action a)
-    {
-        if (Ui != null) Ui.Post(_ => a(), null); else a();
-    }
+    static void RunOnUi(Action a) => UiThread.Post(a);
 
     static void InstallHooks()
     {

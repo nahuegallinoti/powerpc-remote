@@ -19,9 +19,9 @@ Pensado para uso personal en la red de tu casa: no se publica en la App Store y 
 | Pestaña | Funciones |
 |---|---|
 | **Mouse** | Trackpad: 1 dedo mueve, toque = clic, 2 dedos = scroll, toque con 2 = clic derecho, toque con 3 = clic medio, mantener = arrastrar. Botones Izq/medio/Der. |
-| **Teclado** | Escribe en vivo con el teclado del iPhone (acentos, ñ, emojis, dictado). Ctrl/Alt/Shift/Win (1 toque = una vez, 2 toques = fijo), flechas, F1–F12, atajos (copiar, pegar, deshacer…). |
-| **Pantalla** | Ves la pantalla de la PC (≈15 fps por la red local) y la manejás tocando: toque = clic ahí, mantener = clic derecho, arrastrar = arrastrar, pellizcar = zoom. Modo trackpad, modo rueda, teclado, varios monitores, 3 calidades. En horizontal ocupa toda la pantalla. |
-| **Control** | Play/pausa, anterior/siguiente, volumen. Alt+Tab, escritorio, maximizar… Bloquear, apagar/encender pantalla (queda apagada aunque el mouse vibre; se prende con el botón de la app, la bandeja, un clic o una tecla), suspender, reiniciar, apagar. |
+| **Teclado** | Escribe en vivo con el teclado del iPhone (acentos, ñ, emojis, dictado). Ctrl/Alt/Shift/Win (1 toque = una vez, 2 toques = fijo), flechas, F1–F12, atajos. **Portapapeles compartido**: pegar en la PC lo copiado en el iPhone y copiar al iPhone lo de la PC. |
+| **Pantalla** | Ves la pantalla de la PC (≈15 fps por la red local) y la manejás tocando: toque = clic ahí, mantener = clic derecho, arrastrar = arrastrar, pellizcar = zoom. Modo trackpad, modo rueda, teclado, varios monitores, 3 calidades. En horizontal ocupa toda la pantalla. Mientras la mirás, el iPhone no se bloquea. |
+| **Control** | Play/pausa, anterior/siguiente y **volumen real de Windows** (barra + silencio). Alt+Tab, escritorio, maximizar… Bloquear, apagar/encender pantalla (queda apagada aunque el mouse vibre), suspender, reiniciar, apagar. |
 | **Encender** | Si la PC está apagada la app lo detecta y muestra un botón de encendido (ver [Encender](#encender-wake-on-lan)). |
 
 ## Stack y por qué
@@ -84,14 +84,14 @@ Además, en la PC:
 - Todo se queda en la red local; el firewall solo acepta conexiones de tu subred.
 - **Vinculación:** el PIN de 6 dígitos solo funciona mientras la ventana **Vincular iPhone** está abierta en la PC (se cierra sola a los 10 min) y se bloquea tras 5 intentos fallidos. El teléfono recibe un token aleatorio de 192 bits. Bandeja → **Desvincular todos los dispositivos** genera PIN y token nuevos.
 - **Cifrado:** el control, la pantalla y la API van solo por HTTPS; el puerto http se limita a la página de configuración.
-- **Certificado acotado:** la CA local tiene *Name Constraints*: solo puede certificar esta PC, `*.local` y redes privadas (192.168/16, 10/8, 172.16/12, 100.64/10). Aunque alguien robara su clave, no podría suplantar sitios de internet en tu iPhone.
+- **Certificado acotado:** la CA local tiene *Name Constraints*: solo puede certificar esta PC, `*.local` y redes privadas (192.168/16, 10/8, 172.16/12). Aunque alguien robara su clave, no podría suplantar sitios de internet en tu iPhone.
 - **Claves:** token, PIN y claves quedan en `%APPDATA%\PowerPC` (nunca en el repo), con acceso solo para tu usuario y SYSTEM, y las claves privadas cifradas con DPAPI.
 - PowerPC corre elevado (para poder manejar también ventanas de administrador): el token del iPhone equivale a control total de la PC.
 - Límites de Windows: la pantalla de bloqueo, Ctrl+Alt+Supr y los diálogos de UAC están en el “escritorio seguro” y no se pueden controlar de forma remota.
 
-## Uso desde fuera de casa
+## Alcance
 
-No está expuesto a internet a propósito. Si lo necesitás, instalá [Tailscale](https://tailscale.com) en la PC y el iPhone y abrí `http://<ip-tailscale>:7700/`. (Encender desde fuera requiere un dispositivo siempre prendido en tu red que mande el paquete.)
+Funciona solo dentro de la red de tu casa, a propósito: la PC no queda expuesta a internet.
 
 ## Para jugar o ver video
 
@@ -108,6 +108,7 @@ agent/                 Agente de Windows (.NET 10)
   Screen.cs            Captura GDI + cursor + JPEG
   Power.cs             Bloquear, suspender, apagar, reiniciar
   Display.cs           Apagar/encender pantalla (filtra micro-movimientos del mouse)
+  Audio.cs             Volumen de Windows (Core Audio) y portapapeles
   Certs.cs             CA local y certificado del servidor (se renueva si cambia la IP)
   Config.cs            Token, PIN, puertos (%APPDATA%\PowerPC\config.json)
   TrayApp.cs           Ícono de bandeja y ventana de vinculación (QR + PIN)
@@ -123,7 +124,10 @@ Desarrollo: `dotnet run --project agent` y abrí `http://localhost:7700/` en el 
 
 `/ws?t=TOKEN` recibe JSON:
 `{t:"m",dx,dy}` mover · `{t:"a",x,y,mon}` posición absoluta (0–1) · `{t:"b",b:"left|right|middle",a:"click|down|up|double"}` ·
-`{t:"s",dx,dy}` rueda · `{t:"x",s:"texto"}` escribir · `{t:"k",k:"enter",m:["ctrl"]}` tecla.
+`{t:"s",dx,dy}` rueda · `{t:"x",s:"texto"}` escribir · `{t:"k",k:"enter",m:["ctrl"]}` tecla ·
+`{t:"vol",v:0-100}` volumen · `{t:"mute",m:true}` silencio.
+
+API (con `Authorization: Bearer TOKEN`): `GET /api/info`, `GET /api/volume`, `GET|POST /api/clipboard`, `POST /api/power/{lock|monitor_off|monitor_on|sleep|restart|shutdown|cancel}`.
 
 `/stream?t=TOKEN` envía frames JPEG binarios; el cliente responde `"n"` por cada frame dibujado y puede mandar `{mon,w,q}` para cambiar monitor, ancho y calidad.
 

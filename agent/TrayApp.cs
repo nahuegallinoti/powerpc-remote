@@ -16,7 +16,7 @@ public sealed class TrayApp : IDisposable
     {
         _cfg = cfg;
         _ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
-        Display.Ui = _ui;
+        UiThread.Context = _ui;
         var menu = new ContextMenuStrip();
         menu.Items.Add("Vincular iPhone…", null, (_, _) => ShowPairing());
         menu.Items.Add("Abrir en el navegador", null, (_, _) =>

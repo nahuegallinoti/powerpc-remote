@@ -16,51 +16,74 @@
   <link rel="stylesheet" href="app.css">
 </head>
 <body>
-  <!-- Haptic feedback (iOS 18+): tocar un <label> de un switch vibra -->
+  <!-- Íconos (trazo, 24×24) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-power" viewBox="0 0 24 24"><path d="M7.5 6.3a8 8 0 1 0 9 0"/><path d="M12 3v8"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-pad" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M4 15h16M12 15v6"/></symbol>
+    <symbol id="i-kbd" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 15h8"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 19 9 12l10-7z"/><path d="M5 5v14"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m5 5 10 7-10 7z"/><path d="M19 5v14"/></symbol>
+    <symbol id="i-playpause" viewBox="0 0 24 24"><path d="M4 5.5 12 12l-8 6.5z"/><path d="M16 6v12M20 6v12"/></symbol>
+    <symbol id="i-vol" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a6.5 6.5 0 0 0 10 10z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-sleep" viewBox="0 0 24 24"><path d="M3 9h6l-6 7h6M13 4h8l-8 9h8"/></symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="i-touch" viewBox="0 0 24 24"><path d="M9 11V5.5a2 2 0 0 1 4 0V11"/><path d="M13 9.5a2 2 0 0 1 4 0V11a2 2 0 0 1 4 0v3a8 8 0 0 1-8 8h-1a7 7 0 0 1-5.6-2.8L3.5 15a2 2 0 0 1 3-2.6L9 15"/></symbol>
+    <symbol id="i-cursor" viewBox="0 0 24 24"><path d="m4 3 7 18 2.5-7.5L21 11z"/></symbol>
+    <symbol id="i-wheel" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M12 7v4"/></symbol>
+    <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="i-hd" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9v6M6 12h4M10 9v6M14 9v6h2a3 3 0 0 0 0-6z"/></symbol>
+    <symbol id="i-clip-up" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 3-3 3 3M12 11v7"/></symbol>
+    <symbol id="i-clip-down" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 15 3 3 3-3M12 18v-7"/></symbol>
+  </svg>
+
+  <!-- Feedback háptico (iOS 18+): tocar un <label> de un switch vibra -->
   <input type="checkbox" switch id="hx" aria-hidden="true" tabindex="-1">
   <label for="hx" id="hxl" aria-hidden="true"></label>
 
   <!-- ================= Vincular ================= -->
   <section id="v-pair" class="view center" hidden>
-    <div class="logo"><svg viewBox="0 0 24 24"><path d="M7.5 6.3a8 8 0 1 0 9 0"/><path d="M12 3v8"/></svg></div>
+    <div class="logo"><svg><use href="#i-power"/></svg></div>
     <h1>Vincular con tu PC</h1>
-    <p class="muted">Ingresá el PIN que muestra PowerPC en la PC<br>(ícono de la bandeja → <b>Vincular iPhone</b>).</p>
+    <p class="muted">En la PC abrí <b>Vincular iPhone…</b> desde el ícono de la bandeja<br>e ingresá el PIN que aparece.</p>
     <form id="pair-form" autocomplete="off">
-      <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••••" autocomplete="one-time-code">
+      <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••••" autocomplete="one-time-code" aria-label="PIN">
       <button class="btn primary" type="submit">Vincular</button>
     </form>
-    <p id="pair-err" class="err"></p>
+    <p id="pair-err" class="err" role="alert"></p>
   </section>
 
   <!-- ================= Sin conexión / encender ================= -->
   <section id="v-off" class="view center" hidden>
-    <button id="wake" class="power" aria-label="Encender PC">
-      <svg viewBox="0 0 24 24"><path d="M7.5 6.3a8 8 0 1 0 9 0"/><path d="M12 3v8"/></svg>
-    </button>
+    <button id="wake" class="power" aria-label="Encender PC"><svg><use href="#i-power"/></svg></button>
     <h1 id="off-title">PC apagada</h1>
     <p class="muted" id="off-sub">Tocá para encenderla</p>
     <p class="muted small" id="off-hint"></p>
+    <button class="link" id="wake-help">¿No enciende?</button>
   </section>
 
   <!-- ================= App ================= -->
   <section id="v-main" class="view" hidden>
     <header class="top">
-      <div class="who"><i id="dot" class="dot"></i><span id="pcname">PC</span></div>
-      <button class="icon" id="open-settings" aria-label="Ajustes">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
-      </button>
+      <div class="who"><i id="dot" class="dot" aria-hidden="true"></i><span id="pcname">PC</span></div>
+      <button class="icon" id="open-settings" aria-label="Ajustes"><svg><use href="#i-gear"/></svg></button>
     </header>
 
     <main>
-      <!-- Touchpad -->
+      <!-- Mouse -->
       <div class="tab" id="t-pad">
-        <div id="pad" class="pad">
-          <span class="pad-hint">1 dedo: mover · toque: clic<br>2 dedos: scroll · toque con 2: clic derecho<br>mantener: arrastrar</span>
+        <div id="pad" class="pad" aria-label="Trackpad">
+          <span class="pad-hint">1 dedo mueve · tocá para hacer clic<br>2 dedos: scroll · tocá con 2: clic derecho<br>mantené apretado para arrastrar</span>
         </div>
         <div class="mbtns">
-          <button data-mouse="left">Izq</button>
-          <button data-mouse="middle" class="narrow">•</button>
-          <button data-mouse="right">Der</button>
+          <button data-mouse="left">Izquierdo</button>
+          <button data-mouse="middle" class="narrow" aria-label="Botón del medio"><i class="pip"></i></button>
+          <button data-mouse="right">Derecho</button>
         </div>
       </div>
 
@@ -68,18 +91,26 @@
       <div class="tab" id="t-kbd" hidden>
         <div class="typebox">
           <span class="ph">Tocá acá para escribir en la PC…</span>
-          <textarea id="type" rows="1" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="enter"></textarea>
+          <textarea id="type" rows="1" aria-label="Escribir en la PC" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="enter"></textarea>
         </div>
         <div class="mods" id="mods">
           <button data-mod="ctrl">Ctrl</button><button data-mod="alt">Alt</button><button data-mod="shift">Shift</button><button data-mod="win">Win</button>
         </div>
+        <p class="hint">Un toque: solo la próxima tecla · dos toques: fijo</p>
         <div class="keys">
-          <button data-key="esc">Esc</button><button data-key="tab">Tab</button><button data-key="up">↑</button><button data-key="backspace">⌫</button>
-          <button data-key="home">Inicio</button><button data-key="left">←</button><button data-key="down">↓</button><button data-key="right">→</button>
+          <button data-key="esc">Esc</button><button data-key="tab">Tab</button><button data-key="up" aria-label="Arriba">↑</button><button data-key="backspace" aria-label="Borrar">⌫</button>
+          <button data-key="home">Inicio</button><button data-key="left" aria-label="Izquierda">←</button><button data-key="down" aria-label="Abajo">↓</button><button data-key="right" aria-label="Derecha">→</button>
           <button data-key="end">Fin</button><button data-key="pageup">RePág</button><button data-key="pagedown">AvPág</button><button data-key="delete">Supr</button>
-          <button data-key="enter" class="wide accent">Enter ↵</button><button data-key="space" class="wide">Espacio</button>
+          <button data-key="enter" class="wide accent">Enter</button><button data-key="space" class="wide">Espacio</button>
         </div>
         <div class="fkeys" id="fkeys"></div>
+
+        <h2 class="sec">Portapapeles</h2>
+        <div class="grid2">
+          <button class="tile" id="clip-send"><svg><use href="#i-clip-up"/></svg><span>Pegar en la PC<small>lo copiado en el iPhone</small></span></button>
+          <button class="tile" id="clip-get"><svg><use href="#i-clip-down"/></svg><span>Copiar de la PC<small>al iPhone</small></span></button>
+        </div>
+
         <h2 class="sec">Atajos</h2>
         <div class="chips">
           <button data-key="c" data-mods="ctrl">Copiar</button>
@@ -87,13 +118,13 @@
           <button data-key="x" data-mods="ctrl">Cortar</button>
           <button data-key="z" data-mods="ctrl">Deshacer</button>
           <button data-key="y" data-mods="ctrl">Rehacer</button>
-          <button data-key="a" data-mods="ctrl">Todo</button>
+          <button data-key="a" data-mods="ctrl">Seleccionar todo</button>
           <button data-key="f" data-mods="ctrl">Buscar</button>
           <button data-key="s" data-mods="ctrl">Guardar</button>
-          <button data-key="t" data-mods="ctrl">Pestaña +</button>
+          <button data-key="t" data-mods="ctrl">Nueva pestaña</button>
           <button data-key="w" data-mods="ctrl">Cerrar pestaña</button>
-          <button data-key="win">Inicio ⊞</button>
-          <button data-key="printscreen" data-mods="win,shift">Recorte</button>
+          <button data-key="win">Menú Inicio</button>
+          <button data-key="s" data-mods="win,shift">Recorte</button>
         </div>
       </div>
 
@@ -103,56 +134,61 @@
           <canvas id="screen"></canvas>
           <div id="scr-msg" class="scr-msg">Conectando a la pantalla…</div>
         </div>
-        <div class="scrbar">
-          <button id="scr-mode" class="chip-btn" title="Modo de toque">👆 Tocar</button>
-          <button id="scr-wheel" class="chip-btn" title="Arrastrar = rueda">⇕ Rueda</button>
-          <button id="scr-kbd" class="chip-btn" title="Teclado">⌨</button>
-          <button id="scr-mon" class="chip-btn" title="Monitor">🖥 1</button>
-          <button id="scr-q" class="chip-btn" title="Calidad">HD</button>
-          <button id="scr-fit" class="chip-btn" title="Ajustar">⤢</button>
+        <div class="scrbar" role="toolbar" aria-label="Opciones de pantalla">
+          <button id="scr-mode" class="tool"><svg><use href="#i-touch"/></svg><span>Toque</span></button>
+          <button id="scr-wheel" class="tool"><svg><use href="#i-wheel"/></svg><span>Rueda</span></button>
+          <button id="scr-kbd" class="tool"><svg><use href="#i-kbd"/></svg><span>Teclado</span></button>
+          <button id="scr-mon" class="tool"><svg><use href="#i-monitor"/></svg><span>1</span></button>
+          <button id="scr-q" class="tool"><svg><use href="#i-hd"/></svg><span>HD</span></button>
+          <button id="scr-fit" class="tool"><svg><use href="#i-fit"/></svg><span>Ajustar</span></button>
         </div>
-        <input id="scr-type" class="ghost-input" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+        <input id="scr-type" class="ghost-input" aria-label="Escribir en la PC" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
       </div>
 
       <!-- Control -->
       <div class="tab" id="t-ctl" hidden>
-        <h2 class="sec">Multimedia</h2>
-        <div class="grid3">
-          <button data-key="prevtrack" class="big">⏮</button>
-          <button data-key="playpause" class="big accent">⏯</button>
-          <button data-key="nexttrack" class="big">⏭</button>
-          <button data-key="volumedown" data-repeat class="big">🔉</button>
-          <button data-key="volumemute" class="big">🔇</button>
-          <button data-key="volumeup" data-repeat class="big">🔊</button>
+        <div class="card media">
+          <div class="transport">
+            <button data-key="prevtrack" class="round" aria-label="Anterior"><svg><use href="#i-prev"/></svg></button>
+            <button data-key="playpause" class="round big accent" aria-label="Reproducir o pausar"><svg><use href="#i-playpause"/></svg></button>
+            <button data-key="nexttrack" class="round" aria-label="Siguiente"><svg><use href="#i-next"/></svg></button>
+          </div>
+          <div class="vol">
+            <button id="mute" class="icon" aria-label="Silenciar"><svg><use href="#i-vol"/></svg></button>
+            <input type="range" id="vol" min="0" max="100" step="1" value="50" aria-label="Volumen">
+            <output id="vol-v">–</output>
+          </div>
         </div>
+
         <h2 class="sec">Ventanas</h2>
         <div class="chips">
-          <button data-key="tab" data-mods="alt">Alt+Tab</button>
+          <button data-key="tab" data-mods="alt">Alt + Tab</button>
           <button data-key="tab" data-mods="win">Vista de tareas</button>
           <button data-key="d" data-mods="win">Escritorio</button>
-          <button data-key="f4" data-mods="alt">Cerrar (Alt+F4)</button>
           <button data-key="up" data-mods="win">Maximizar</button>
           <button data-key="down" data-mods="win">Minimizar</button>
           <button data-key="f11">Pantalla completa</button>
-          <button data-key="esc" data-mods="ctrl,shift">Admin. tareas</button>
+          <button data-key="esc" data-mods="ctrl,shift">Administrador de tareas</button>
+          <button data-key="f4" data-mods="alt" class="warn">Cerrar ventana</button>
         </div>
+
         <h2 class="sec">Energía</h2>
         <div class="grid2">
-          <button data-power="lock">🔒 Bloquear</button>
-          <button data-power="monitor_off" id="screen-btn">🌙 Apagar pantalla</button>
-          <button data-power="sleep">💤 Suspender</button>
-          <button data-power="restart" data-confirm="¿Reiniciar la PC?">↻ Reiniciar</button>
-          <button data-power="shutdown" data-confirm="¿Apagar la PC?" class="danger span2">⏻ Apagar</button>
+          <button class="tile" data-power="lock"><svg><use href="#i-lock"/></svg><span>Bloquear</span></button>
+          <button class="tile" data-power="monitor_off" id="screen-btn"><svg><use href="#i-moon"/></svg><span>Apagar pantalla</span></button>
+          <button class="tile" data-power="sleep"><svg><use href="#i-sleep"/></svg><span>Suspender</span></button>
+          <button class="tile" data-power="restart" data-confirm="¿Reiniciar la PC?"><svg><use href="#i-restart"/></svg><span>Reiniciar</span></button>
+          <button class="tile danger span2" data-power="shutdown" data-confirm="¿Apagar la PC?"><svg><use href="#i-power"/></svg><span>Apagar</span></button>
         </div>
         <p class="muted small" id="info"></p>
       </div>
     </main>
 
-    <nav class="tabs">
-      <button data-tab="pad" class="on"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M4 15h16M12 15v6"/></svg><span>Mouse</span></button>
-      <button data-tab="kbd"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 15h8"/></svg><span>Teclado</span></button>
-      <button data-tab="scr"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><span>Pantalla</span></button>
-      <button data-tab="ctl"><svg viewBox="0 0 24 24"><path d="M7.5 6.3a8 8 0 1 0 9 0"/><path d="M12 3v8"/></svg><span>Control</span></button>
+    <nav class="tabs" aria-label="Secciones">
+      <button data-tab="pad" class="on"><svg><use href="#i-pad"/></svg><span>Mouse</span></button>
+      <button data-tab="kbd"><svg><use href="#i-kbd"/></svg><span>Teclado</span></button>
+      <button data-tab="scr"><svg><use href="#i-monitor"/></svg><span>Pantalla</span></button>
+      <button data-tab="ctl"><svg><use href="#i-power"/></svg><span>Control</span></button>
     </nav>
   </section>
 
@@ -165,9 +201,9 @@
       <label>Velocidad del scroll <output id="scroll-v"></output>
         <input type="range" id="scrollsp" min="0.5" max="4" step="0.1"></label>
       <label class="row"><span>Scroll natural (como el iPhone)</span><input type="checkbox" switch id="natural"></label>
+      <label class="row"><span>Vibrar al tocar</span><input type="checkbox" switch id="haptics"></label>
       <label>Nombre del atajo para encender
         <input type="text" id="shortcut" autocomplete="off" autocapitalize="off"></label>
-      <p class="muted small">Se abre la app Atajos y se ejecuta ese atajo (ver README: “Encender”).</p>
       <div class="row-btns">
         <button type="button" class="btn ghost danger-t" id="unpair">Desvincular</button>
         <button class="btn primary" value="ok">Listo</button>
@@ -185,7 +221,20 @@
     </form>
   </dialog>
 
-  <div id="toast" class="toast" hidden></div>
+  <dialog id="help">
+    <form method="dialog">
+      <h2>Si no enciende</h2>
+      <ol class="steps">
+        <li>El botón ejecuta el atajo <b id="help-name">Encender PC</b> de la app <b>Atajos</b>: tiene que existir con ese nombre exacto.</li>
+        <li>Ese atajo usa una app de Wake-on-LAN (por ejemplo <b>Wake Me Up</b>) con la MAC y el broadcast de la PC (pestaña <b>Control</b>, abajo de todo).</li>
+        <li>El iPhone tiene que estar en el <b>Wi-Fi de tu casa</b>.</li>
+        <li>Con la PC apagada, las luces del puerto de red tienen que seguir prendidas. Si no, revisá en la BIOS <b>ErP</b> (desactivado) y <b>Resume By PCI-E</b> (activado).</li>
+      </ol>
+      <div class="row-btns"><button class="btn primary" value="ok">Entendido</button></div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
 
   <script src="app.js"></script>
 </body>
