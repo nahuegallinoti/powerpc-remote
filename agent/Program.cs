@@ -24,6 +24,7 @@ static class Program
         using var tray = new TrayApp(cfg);
         if (cfg.IsNew || certs.CaRenewed || args.Contains("--pair")) tray.ShowPairing();
         Application.Run();
+        Screens.RestoreAll(); // no dejar monitores apagados al salir
         server.StopAsync().Wait(2000);
     }
 }

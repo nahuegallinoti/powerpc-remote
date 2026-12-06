@@ -134,7 +134,18 @@ main { flex: 1; min-height: 0; position: relative; }
 /* ---------- Teclado ---------- */
 .typebox { position: relative; }
 .typebox .ph { position: absolute; left: 17px; top: 18px; color: var(--mut); pointer-events: none; font-size: 17px; transition: opacity .15s; }
-.typebox:focus-within .ph { opacity: 0; }
+.typebox:focus-within .ph, .typebox.has-text .ph { opacity: 0; }
+/* Eco de lo escrito: se ve el final de la línea; lo que no entra se corta por la izquierda */
+.echo {
+  position: absolute; inset: 1px 17px; display: flex; align-items: center;
+  overflow: hidden; pointer-events: none; font-size: 17px; color: var(--fg);
+}
+.echo.long { justify-content: flex-end; }
+.echo span { white-space: pre; flex: none; }
+.echo .caret { flex: none; width: 2px; height: 21px; margin-left: 1px; border-radius: 1px; background: var(--acc); opacity: 0; }
+.typebox:focus-within .echo .caret { animation: blink 1s steps(1) infinite; }
+@keyframes blink { 0%, 50% { opacity: 1; } 50.01%, 100% { opacity: 0; } }
+.typebox textarea#type { caret-color: transparent; color: transparent; }
 .typebox textarea {
   display: block; width: 100%; resize: none; font: inherit; font-size: 17px; padding: 16px; height: 58px;
   border-radius: var(--r); background: var(--s1); color: var(--fg); border: 1px solid var(--line); outline: none;
@@ -160,7 +171,7 @@ button.accent { background: var(--acc) !important; color: var(--acc-ink) !import
 .chips button.warn { color: #ff9a9a; }
 
 /* ---------- Tiles (energía, portapapeles) ---------- */
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .tile {
   display: flex; align-items: center; gap: 12px; text-align: left;
   background: var(--s2); border-radius: 16px; padding: 15px 14px; font-size: 15px; font-weight: 550; min-height: 58px;

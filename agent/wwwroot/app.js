@@ -60,7 +60,10 @@ async function api(path, method = 'GET', body) {
     body: body ? JSON.stringify(body) : undefined,
   });
   if (r.status === 401) { unpair(); throw new Error('No autorizado'); }
-  if (!r.ok) throw new Error('HTTP ' + r.status);
+  if (!r.ok) {
+    const j = await r.json().catch(() => null);
+    throw Object.assign(new Error(j?.error || 'HTTP ' + r.status), { data: j });
+  }
   return r.json();
 }
 
@@ -179,6 +182,7 @@ async function loadInfo() {
     paintScreenBtn(i.screenOff);
     if (i.volume) paintVol(i.volume);
     if (i.apps) paintApps(i.apps);
+    if (i.screens) paintScreens(i.screens);
   } catch { /* sin info */ }
 }
 
@@ -348,12 +352,36 @@ function pressKey(k, extra = []) {
   const m = [...new Set([...extra, ...activeMods()])];
   send({ t: 'k', k, m });
   consumeMods();
+  echoKey(k, m);
 }
 
 function typed(text) {
   if (!text) return;
   if (activeMods().length && text.length === 1) pressKey(text.toLowerCase());
-  else send({ t: 'x', s: text });
+  else { send({ t: 'x', s: text }); echoText(text); }
+}
+
+// Eco: el cuadro de escritura se vacía en cada tecla (todo va directo a la PC), así que se muestra
+// aparte la línea que se va escribiendo, para verla en el iPhone sin mirar el monitor.
+let echo = '';
+function paintEcho() {
+  const box = $('#type-echo'), span = box.firstElementChild;
+  span.textContent = echo;
+  $('.typebox').classList.toggle('has-text', echo.length > 0);
+  box.classList.toggle('long', span.offsetWidth + 4 > box.clientWidth);
+}
+function echoText(text) {
+  const lines = text.split(/\r?\n/);
+  echo = (lines.length > 1 ? lines.at(-1) : echo + text).slice(-400);
+  paintEcho();
+}
+function echoKey(k, m) {
+  if (k === 'backspace') echo = m.includes('ctrl') ? echo.replace(/\S*\s*$/, '') : [...echo].slice(0, -1).join('');
+  else if (k === 'delete' || (m.length && !(m.length === 1 && m[0] === 'shift'))) return; // Supr y atajos (Ctrl+C…)
+  else if (k === 'space') echo += ' ';
+  else if (k.length === 1) echo += k;
+  else echo = ''; // Enter, flechas, Tab, Esc…: empieza una línea nueva
+  paintEcho();
 }
 
 // F1–F12
@@ -428,6 +456,33 @@ $$('[data-power]').forEach((b) => b.addEventListener('click', async () => {
     toast(msg[b.dataset.power] || 'Listo');
   } catch (err) { toast('Error: ' + err.message); }
 }));
+
+// ---------------------------------------------------------------- pantallas por separado
+
+/** Con 2 o más monitores, un botón por pantalla para apagarla o encenderla sola. */
+function paintScreens(list) {
+  $('#screens-sec').hidden = list.length < 2;
+  $('#screens').innerHTML = list.map((s) =>
+    `<button class="tile${s.off ? ' on' : ''}" data-screen="${esc(s.id)}" data-off="${s.off ? 1 : 0}">${icon(s.off ? 'sun' : 'moon')}` +
+    `<span>${esc(s.name)}<small>${s.off ? 'Apagada' : 'Encendida'}</small></span></button>`,
+  ).join('');
+}
+
+$('#screens').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-screen]');
+  if (!b || b.disabled) return;
+  haptic();
+  const on = b.dataset.off === '1';
+  b.disabled = true;
+  try {
+    const r = await api(`/api/screens/${encodeURIComponent(b.dataset.screen)}/${on ? 'on' : 'off'}`, 'POST');
+    paintScreens(r.screens);
+    toast(on ? 'Pantalla encendida' : 'Pantalla apagada');
+  } catch (err) {
+    if (err.data?.screens) paintScreens(err.data.screens); else b.disabled = false;
+    toast(err.message);
+  }
+});
 
 // ---------------------------------------------------------------- apps
 

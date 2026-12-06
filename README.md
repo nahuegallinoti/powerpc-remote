@@ -19,10 +19,10 @@ Pensado para uso personal en la red de tu casa: no se publica en la App Store y 
 | Pestaña | Funciones |
 |---|---|
 | **Mouse** | Trackpad: 1 dedo mueve, toque = clic, 2 dedos = scroll, toque con 2 = clic derecho, toque con 3 = clic medio, mantener = arrastrar. Botones Izq/medio/Der. |
-| **Teclado** | Escribe en vivo con el teclado del iPhone (acentos, ñ, emojis, dictado). Ctrl/Alt/Shift/Win (1 toque = una vez, 2 toques = fijo), flechas, F1–F12, atajos. **Portapapeles compartido**: pegar en la PC lo copiado en el iPhone y copiar al iPhone lo de la PC. |
+| **Teclado** | Escribe en vivo con el teclado del iPhone (acentos, ñ, emojis, dictado) y muestra en el iPhone la línea que vas escribiendo. Ctrl/Alt/Shift/Win (1 toque = una vez, 2 toques = fijo), flechas, F1–F12, atajos. **Portapapeles compartido**: pegar en la PC lo copiado en el iPhone y copiar al iPhone lo de la PC. |
 | **Pantalla** | Ves la pantalla de la PC (≈15 fps por la red local) y la manejás tocando: toque = clic ahí, mantener = clic derecho, arrastrar = arrastrar, pellizcar = zoom. Modo trackpad, modo rueda, teclado, varios monitores, 3 calidades. En horizontal ocupa toda la pantalla. Mientras la mirás, el iPhone no se bloquea. |
 | **Apps** | Botones para abrir programas en la PC: navegador predeterminado, Explorador de archivos, Spotify (si está instalado), Configuración, Calculadora y [las que agregues vos](#agregar-apps). |
-| **Control** | Play/pausa, anterior/siguiente y **volumen real de Windows** (barra + silencio). Alt+Tab, escritorio, maximizar… Bloquear, apagar/encender pantalla (queda apagada aunque el mouse vibre), suspender, reiniciar, apagar. |
+| **Control** | Play/pausa, anterior/siguiente y **volumen real de Windows** (barra + silencio). Alt+Tab, escritorio, maximizar… Bloquear, apagar/encender pantalla (queda apagada aunque el mouse vibre), suspender, reiniciar, apagar. Con 2 o más monitores, **apagar y encender cada pantalla por separado** (ver abajo). |
 | **Encender** | Si la PC está apagada la app lo detecta y muestra un botón de encendido (ver [Encender](#encender-wake-on-lan)). |
 
 ## Stack y por qué
@@ -97,6 +97,15 @@ En la PC abrí `%APPDATA%\PowerPC\config.json` y agregá una lista `Apps` con el
 Las apps se abren con tu usuario normal (sin permisos de administrador), igual que si las abrieras desde el menú Inicio.
 El iPhone solo puede elegir un botón de esta lista: no puede mandar rutas ni comandos propios.
 
+### Pantallas por separado
+
+Windows solo sabe apagar todas las pantallas juntas, y por DDC/CI muchos monitores no vuelven a prender.
+Para apagar una sola, PowerPC deja de mandarle señal (como *Configuración → Pantalla → Desconectar esta pantalla*):
+el monitor entra en reposo solo y las ventanas que tenía pasan a las otras pantallas. Al encenderla vuelve
+con la misma posición, resolución y frecuencia. Si apagás la principal, otra pasa a ser la principal mientras tanto.
+El cambio es temporal: si cerrás PowerPC o reiniciás la PC, todas las pantallas vuelven a la configuración normal.
+Algunos televisores muestran "Sin señal" un rato en lugar de apagarse.
+
 ## Seguridad
 
 - Todo se queda en la red local; el firewall solo acepta conexiones de tu subred.
@@ -127,6 +136,7 @@ agent/                 Agente de Windows (.NET 10)
   Power.cs             Bloquear, suspender, apagar, reiniciar
   Apps.cs              Abrir programas (navegador, Explorador, Spotify, apps propias) sin elevar
   Display.cs           Apagar/encender pantalla (filtra micro-movimientos del mouse)
+  Screens.cs           Apagar/encender cada monitor por separado (CCD API, sin guardar en Windows)
   Audio.cs             Volumen de Windows (Core Audio) y portapapeles
   Certs.cs             CA local y certificado del servidor (se renueva si cambia la IP)
   Config.cs            Token, PIN, puertos (%APPDATA%\PowerPC\config.json)
@@ -147,7 +157,8 @@ Desarrollo: `dotnet run --project agent` y abrí `http://localhost:7700/` en el 
 `{t:"vol",v:0-100}` volumen · `{t:"mute",m:true}` silencio.
 
 API (con `Authorization: Bearer TOKEN`): `GET /api/info`, `GET /api/volume`, `GET|POST /api/clipboard`, `POST /api/power/{lock|monitor_off|monitor_on|sleep|restart|shutdown|cancel}`,
-`POST /api/apps/{id}` (los ids vienen en `apps` de `/api/info`).
+`POST /api/apps/{id}` (los ids vienen en `apps` de `/api/info`),
+`POST /api/screens/{id}/{off|on}` (los ids vienen en `screens` de `/api/info`).
 
 `/stream?t=TOKEN` envía frames JPEG binarios; el cliente responde `"n"` por cada frame dibujado y puede mandar `{mon,w,q}` para cambiar monitor, ancho y calidad.
 

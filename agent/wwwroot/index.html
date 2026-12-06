@@ -97,6 +97,7 @@
       <div class="tab" id="t-kbd" hidden>
         <div class="typebox">
           <span class="ph">Tocá acá para escribir en la PC…</span>
+          <div class="echo" id="type-echo" aria-hidden="true"><span></span><i class="caret"></i></div>
           <textarea id="type" rows="1" aria-label="Escribir en la PC" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="enter"></textarea>
         </div>
         <div class="mods" id="mods">
@@ -200,6 +201,10 @@
           <button class="tile" data-power="sleep"><svg><use href="#i-sleep"/></svg><span>Suspender</span></button>
           <button class="tile" data-power="restart" data-confirm="¿Reiniciar la PC?"><svg><use href="#i-restart"/></svg><span>Reiniciar</span></button>
           <button class="tile danger span2" data-power="shutdown" data-confirm="¿Apagar la PC?"><svg><use href="#i-power"/></svg><span>Apagar</span></button>
+        </div>
+        <div id="screens-sec" hidden>
+          <h2 class="sec">Pantallas</h2>
+          <div class="grid2" id="screens"></div>
         </div>
         <p class="muted small" id="info"></p>
       </div>
