@@ -28,7 +28,7 @@ body {
 button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; touch-action: manipulation; }
 h1 { font-size: 24px; margin: 18px 0 6px; font-weight: 650; letter-spacing: -.01em; }
 h2 { font-size: 20px; margin: 0 0 16px; }
-h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--mut); font-weight: 600; margin: 22px 4px 10px; }
+.sec { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--mut); font-weight: 600; margin: 22px 4px 10px; }
 .muted { color: var(--mut); }
 .small { font-size: 13px; }
 .err { color: var(--red); min-height: 1.4em; }
