@@ -64,7 +64,7 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 
 .btn { padding: 14px 18px; border-radius: 14px; font-weight: 600; background: var(--s2); }
 .btn.primary { background: var(--acc); color: var(--acc-ink); }
-.btn.danger { background: var(--red); color: #fff; }
+.btn.danger { background: #c93434; color: #fff; }
 .btn.ghost { background: transparent; border: 1px solid var(--line); }
 .danger-t { color: var(--red); }
 .link { color: var(--mut); font-size: 14px; margin-top: 28px; padding: 10px 14px; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--dim); }
