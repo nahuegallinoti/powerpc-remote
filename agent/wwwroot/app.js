@@ -171,7 +171,16 @@ async function loadInfo() {
       ? `${i.name} · v${i.version}<br>IP ${nic.ip} · MAC ${nic.mac}<br>Broadcast ${nic.broadcast} (para Wake-on-LAN)`
       : `${i.name} · v${i.version}`;
     monitors = i.monitors;
+    paintScreenBtn(i.screenOff);
   } catch { /* sin info */ }
+}
+
+/** El botón de pantalla alterna entre apagar y encender según el estado real del monitor. */
+function paintScreenBtn(off) {
+  const b = $('#screen-btn');
+  b.dataset.power = off ? 'monitor_on' : 'monitor_off';
+  b.textContent = off ? '☀️ Encender pantalla' : '🌙 Apagar pantalla';
+  b.classList.toggle('accent', !!off);
 }
 
 // ---------------------------------------------------------------- pestañas
@@ -184,6 +193,7 @@ function setTab(t) {
   $$('.tab').forEach((el) => (el.hidden = el.id !== 't-' + t));
   document.body.classList.toggle('scr', t === 'scr');
   if (t === 'scr') { startStream(); requestAnimationFrame(fit); } else stopStream();
+  if (t === 'ctl' && wsReady) loadInfo();
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
 
@@ -394,8 +404,9 @@ $$('[data-power]').forEach((b) => b.addEventListener('click', async () => {
   haptic();
   if (b.dataset.confirm && !(await confirmDlg(b.dataset.confirm))) return;
   try {
-    await api('/api/power/' + b.dataset.power, 'POST');
-    const msg = { shutdown: 'Apagando en 5 s…', restart: 'Reiniciando en 5 s…', sleep: 'Suspendiendo…', lock: 'Bloqueada', monitor_off: 'Pantalla apagada' };
+    const r = await api('/api/power/' + b.dataset.power, 'POST');
+    if (typeof r.screenOff === 'boolean') paintScreenBtn(r.screenOff);
+    const msg = { shutdown: 'Apagando en 5 s…', restart: 'Reiniciando en 5 s…', sleep: 'Suspendiendo…', lock: 'Bloqueada', monitor_off: 'Pantalla apagada', monitor_on: 'Pantalla encendida' };
     toast(msg[b.dataset.power] || 'Listo');
   } catch (err) { toast('Error: ' + err.message); }
 }));

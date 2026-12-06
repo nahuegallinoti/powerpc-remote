@@ -6,16 +6,14 @@ namespace PowerPC.Agent;
 public static class Power
 {
     [DllImport("user32.dll")] static extern bool LockWorkStation();
-    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr w, IntPtr l);
 
     public static bool Run(string action)
     {
         switch (action)
         {
             case "lock": LockWorkStation(); return true;
-            case "monitor_off":
-                PostMessage(0xFFFF, 0x0112 /* WM_SYSCOMMAND */, 0xF170 /* SC_MONITORPOWER */, 2);
-                return true;
+            case "monitor_off": Display.Off(); return true;
+            case "monitor_on": Display.On(); return true;
             case "sleep":
                 Later(() => Application.SetSuspendState(PowerState.Suspend, false, false));
                 return true;

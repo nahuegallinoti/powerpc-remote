@@ -84,13 +84,16 @@ public sealed class Server(Config cfg, Certs certs)
                 version = typeof(Server).Assembly.GetName().Version?.ToString(3),
                 nics = NetInfo.Lan(),
                 monitors = ScreenCapture.Monitors(),
+                screenOff = Display.IsOff,
             });
         });
 
         app.MapPost("/api/power/{action}", (HttpContext ctx, string action) =>
         {
             if (!Authorized(ctx)) return Results.Unauthorized();
-            return Power.Run(action) ? Results.Json(new { ok = true }) : Results.NotFound();
+            if (!Power.Run(action)) return Results.NotFound();
+            bool? screenOff = action switch { "monitor_off" => true, "monitor_on" => false, _ => null };
+            return Results.Json(new { ok = true, screenOff });
         });
 
         app.Map("/ws", async ctx =>
