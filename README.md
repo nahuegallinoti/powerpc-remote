@@ -21,8 +21,8 @@ Pensado para uso personal en la red de tu casa: no se publica en la App Store y 
 | **Mouse** | Trackpad: 1 dedo mueve, toque = clic, 2 dedos = scroll, toque con 2 = clic derecho, toque con 3 = clic medio, mantener = arrastrar. Botones Izq/medio/Der. |
 | **Teclado** | Escribe en vivo con el teclado del iPhone (acentos, ñ, emojis, dictado) y muestra en el iPhone la línea que vas escribiendo. Ctrl/Alt/Shift/Win (1 toque = una vez, 2 toques = fijo), flechas, F1–F12, atajos. **Portapapeles compartido**: pegar en la PC lo copiado en el iPhone y copiar al iPhone lo de la PC. |
 | **Pantalla** | Ves la pantalla de la PC (≈15 fps por la red local) y la manejás tocando: toque = clic ahí, mantener = clic derecho, arrastrar = arrastrar, pellizcar = zoom. Modo trackpad, modo rueda, teclado, varios monitores, 3 calidades. En horizontal ocupa toda la pantalla. Mientras la mirás, el iPhone no se bloquea. |
-| **Apps** | Botones para abrir programas en la PC: navegador predeterminado, Explorador de archivos, Spotify (si está instalado), Configuración, Calculadora y [las que agregues vos](#agregar-apps). |
-| **Control** | Play/pausa, anterior/siguiente y **volumen real de Windows** (barra + silencio). Alt+Tab, escritorio, maximizar… Bloquear, apagar/encender pantalla (queda apagada aunque el mouse vibre), suspender, reiniciar, apagar. Con 2 o más monitores, **apagar y encender cada pantalla por separado** (ver abajo). |
+| **Apps** | Botones para abrir programas en la PC: navegador predeterminado, Explorador de archivos, Spotify (si está instalado), Configuración, YouTube (en el navegador predeterminado) y [las que agregues vos](#agregar-apps). |
+| **Control** | Play/pausa, anterior/siguiente y **volumen real de Windows** (barra + silencio). Alt+Tab, escritorio, maximizar… Bloquear, apagar/encender pantalla (queda apagada aunque el mouse vibre), suspender, hibernar (para períodos más largos), reiniciar, apagar. Con 2 o más monitores, **apagar y encender cada pantalla por separado** (ver abajo). |
 | **Encender** | Si la PC está apagada la app lo detecta y muestra un botón de encendido (ver [Encender](#encender-wake-on-lan)). |
 
 ## Stack y por qué

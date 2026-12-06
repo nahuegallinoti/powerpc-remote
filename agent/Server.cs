@@ -123,7 +123,8 @@ public sealed class Server(Config cfg, Certs certs)
             if (!Authorized(ctx)) return Results.Unauthorized();
             if (!Power.Run(action)) return Results.NotFound();
             bool? screenOff = action switch { "monitor_off" => true, "monitor_on" => false, _ => null };
-            return Results.Json(new { ok = true, screenOff });
+            var screens = screenOff.HasValue ? Screens.List() : null; // así la app actualiza también cada pantalla
+            return Results.Json(new { ok = true, screenOff, screens });
         });
 
         app.MapPost("/api/screens/{id}/{action}", (HttpContext ctx, string id, string action) =>
@@ -136,9 +137,13 @@ public sealed class Server(Config cfg, Certs certs)
                 _ => "Acción desconocida",
             };
             return error == null
-                ? Results.Json(new { ok = true, screens = Screens.List() })
-                : Results.Json(new { error, screens = Screens.List() }, statusCode: 409);
+                ? Results.Json(new { ok = true, screenOff = Display.IsOff, screens = Screens.List() })
+                : Results.Json(new { error, screenOff = Display.IsOff, screens = Screens.List() }, statusCode: 409);
         });
+
+        // Estado liviano de las pantallas, para refrescar la pestaña Control mientras está abierta
+        app.MapGet("/api/screens", (HttpContext ctx) =>
+            Authorized(ctx) ? Results.Json(new { screenOff = Display.IsOff, screens = Screens.List() }) : Results.Unauthorized());
 
         app.MapPost("/api/apps/{id}", (HttpContext ctx, string id) =>
         {

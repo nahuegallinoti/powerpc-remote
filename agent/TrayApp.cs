@@ -21,7 +21,7 @@ public sealed class TrayApp : IDisposable
         menu.Items.Add("Vincular iPhone…", null, (_, _) => ShowPairing());
         menu.Items.Add("Abrir en el navegador", null, (_, _) =>
             Process.Start(new ProcessStartInfo($"http://localhost:{cfg.HttpPort}/") { UseShellExecute = true }));
-        menu.Items.Add("Encender pantalla", null, (_, _) => Display.On());
+        menu.Items.Add("Encender pantallas", null, (_, _) => Power.Run("monitor_on"));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Desvincular todos los dispositivos", null, (_, _) =>
         {

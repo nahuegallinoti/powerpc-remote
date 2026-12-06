@@ -32,6 +32,7 @@
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a6.5 6.5 0 0 0 10 10z"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
     <symbol id="i-sleep" viewBox="0 0 24 24"><path d="M3 9h6l-6 7h6M13 4h8l-8 9h8"/></symbol>
+    <symbol id="i-hibernate" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M3.3 17 20.7 7"/><path d="m9 3.5 3 2.5 3-2.5M9 20.5l3-2.5 3 2.5"/></symbol>
     <symbol id="i-restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/></symbol>
     <symbol id="i-touch" viewBox="0 0 24 24"><path d="M9 11V5.5a2 2 0 0 1 4 0V11"/><path d="M13 9.5a2 2 0 0 1 4 0V11a2 2 0 0 1 4 0v3a8 8 0 0 1-8 8h-1a7 7 0 0 1-5.6-2.8L3.5 15a2 2 0 0 1 3-2.6L9 15"/></symbol>
     <symbol id="i-cursor" viewBox="0 0 24 24"><path d="m4 3 7 18 2.5-7.5L21 11z"/></symbol>
@@ -44,7 +45,7 @@
     <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
     <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
-    <symbol id="i-calc" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8v3H8zM8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/></symbol>
     <symbol id="i-app" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></symbol>
   </svg>
 
@@ -197,10 +198,11 @@
         <h2 class="sec">Energía</h2>
         <div class="grid2">
           <button class="tile" data-power="lock"><svg><use href="#i-lock"/></svg><span>Bloquear</span></button>
-          <button class="tile" data-power="monitor_off" id="screen-btn"><svg><use href="#i-moon"/></svg><span>Apagar pantalla</span></button>
+          <button class="tile" data-power="monitor_off" id="screen-btn"><svg><use href="#i-moon"/></svg><span>Apagar pantallas</span></button>
           <button class="tile" data-power="sleep"><svg><use href="#i-sleep"/></svg><span>Suspender</span></button>
+          <button class="tile" data-power="hibernate"><svg><use href="#i-hibernate"/></svg><span>Hibernar<small>(períodos más largos)</small></span></button>
           <button class="tile" data-power="restart" data-confirm="¿Reiniciar la PC?"><svg><use href="#i-restart"/></svg><span>Reiniciar</span></button>
-          <button class="tile danger span2" data-power="shutdown" data-confirm="¿Apagar la PC?"><svg><use href="#i-power"/></svg><span>Apagar</span></button>
+          <button class="tile danger" data-power="shutdown" data-confirm="¿Apagar la PC?"><svg><use href="#i-power"/></svg><span>Apagar</span></button>
         </div>
         <div id="screens-sec" hidden>
           <h2 class="sec">Pantallas</h2>

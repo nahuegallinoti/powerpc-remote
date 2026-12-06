@@ -13,7 +13,7 @@ public static class Power
         {
             case "lock": LockWorkStation(); return true;
             case "monitor_off": Display.Off(); return true;
-            case "monitor_on": Display.On(); return true;
+            case "monitor_on": Display.On(); Screens.RestoreAll(); return true; // "Encender pantallas" = todas
             case "sleep":
                 Later(() => Application.SetSuspendState(PowerState.Suspend, false, false));
                 return true;

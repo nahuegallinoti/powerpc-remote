@@ -187,11 +187,14 @@ async function loadInfo() {
 }
 
 /** El botón de pantalla alterna entre apagar y encender según el estado real del monitor. */
+let screenOff = false, litScreens = 2; // pantallas con señal (no apagadas solas): singular o plural
 function paintScreenBtn(off) {
+  screenOff = !!off;
   const b = $('#screen-btn');
+  const what = litScreens === 1 ? 'pantalla' : 'pantallas';
   b.dataset.power = off ? 'monitor_on' : 'monitor_off';
-  b.innerHTML = off ? icon('sun') + '<span>Encender pantalla</span>' : icon('moon') + '<span>Apagar pantalla</span>';
-  b.classList.toggle('on', !!off);
+  b.innerHTML = off ? icon('sun') + `<span>Encender ${what}</span>` : icon('moon') + `<span>Apagar ${what}</span>`;
+  b.classList.toggle('on', screenOff);
 }
 
 // ---------------------------------------------------------------- pestañas
@@ -205,7 +208,7 @@ function setTab(t) {
   document.body.classList.toggle('scr', t === 'scr');
   if (t === 'scr') { startStream(); requestAnimationFrame(fit); } else stopStream();
   clearInterval(volPoll);
-  if (t === 'ctl' && wsReady) { loadInfo(); volPoll = setInterval(refreshVol, 3000); }
+  if (t === 'ctl' && wsReady) { loadInfo(); volPoll = setInterval(() => { refreshVol(); refreshScreens(); }, 3000); }
   if (t === 'app' && wsReady) loadInfo();
   keepAwake(t === 'scr');
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
@@ -451,8 +454,9 @@ $$('[data-power]').forEach((b) => b.addEventListener('click', async () => {
   if (b.dataset.confirm && !(await confirmDlg(b.dataset.confirm))) return;
   try {
     const r = await api('/api/power/' + b.dataset.power, 'POST');
+    if (r.screens) paintScreens(r.screens);
     if (typeof r.screenOff === 'boolean') paintScreenBtn(r.screenOff);
-    const msg = { shutdown: 'Apagando en 5 s…', restart: 'Reiniciando en 5 s…', sleep: 'Suspendiendo…', lock: 'Bloqueada', monitor_off: 'Pantalla apagada', monitor_on: 'Pantalla encendida' };
+    const msg = { shutdown: 'Apagando en 5 s…', restart: 'Reiniciando en 5 s…', sleep: 'Suspendiendo…', hibernate: 'Hibernando…', lock: 'Bloqueada', monitor_off: 'Pantallas apagadas', monitor_on: 'Pantallas encendidas' };
     toast(msg[b.dataset.power] || 'Listo');
   } catch (err) { toast('Error: ' + err.message); }
 }));
@@ -461,6 +465,8 @@ $$('[data-power]').forEach((b) => b.addEventListener('click', async () => {
 
 /** Con 2 o más monitores, un botón por pantalla para apagarla o encenderla sola. */
 function paintScreens(list) {
+  litScreens = list.filter((s) => !s.detached).length;
+  paintScreenBtn(screenOff); // singular/plural según cuántas quedan con señal
   $('#screens-sec').hidden = list.length < 2;
   $('#screens').innerHTML = list.map((s) =>
     `<button class="tile${s.off ? ' on' : ''}" data-screen="${esc(s.id)}" data-off="${s.off ? 1 : 0}">${icon(s.off ? 'sun' : 'moon')}` +
@@ -476,13 +482,23 @@ $('#screens').addEventListener('click', async (e) => {
   b.disabled = true;
   try {
     const r = await api(`/api/screens/${encodeURIComponent(b.dataset.screen)}/${on ? 'on' : 'off'}`, 'POST');
+    paintScreenBtn(r.screenOff);
     paintScreens(r.screens);
     toast(on ? 'Pantalla encendida' : 'Pantalla apagada');
   } catch (err) {
-    if (err.data?.screens) paintScreens(err.data.screens); else b.disabled = false;
+    if (err.data?.screens) { paintScreenBtn(err.data.screenOff); paintScreens(err.data.screens); } else b.disabled = false;
     toast(err.message);
   }
 });
+
+/** Mientras Control está abierta: las pantallas se pueden prender desde la PC (mouse, teclado, Win+P). */
+async function refreshScreens() {
+  try {
+    const r = await api('/api/screens');
+    paintScreenBtn(r.screenOff);
+    paintScreens(r.screens);
+  } catch { /* sin conexión */ }
+}
 
 // ---------------------------------------------------------------- apps
 

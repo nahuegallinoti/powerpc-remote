@@ -15,7 +15,9 @@ namespace PowerPC.Agent;
 /// </summary>
 public static class Screens
 {
-    public sealed record Info(string Id, string Name, string Resolution, bool Primary, bool Off);
+    /// <param name="Off">Apagada, sea sola (Detached) o porque se apagaron todas con "Apagar pantallas".</param>
+    /// <param name="Detached">Apagada sola desde la app (sin señal).</param>
+    public sealed record Info(string Id, string Name, string Resolution, bool Primary, bool Off, bool Detached);
 
     /// <summary>Lo necesario para volver a activar una pantalla apagada desde la app.</summary>
     /// <param name="ShiftX">Cuánto se corrió el resto del escritorio al apagarla (si era la principal).</param>
@@ -26,6 +28,7 @@ public static class Screens
 
     public static List<Info> List()
     {
+        var allOff = Display.IsOff;
         lock (Gate)
         {
             var list = new List<(int X, Info Info)>();
@@ -38,11 +41,11 @@ public static class Screens
                     var src = Mode(cfg.Modes, p.source.modeInfoIdx);
                     int x = 0, y = 0, w = 0, h = 0;
                     if (src is { } s) { w = (int)s.SourceWidth; h = (int)s.SourceHeight; x = s.SourceX; y = s.SourceY; }
-                    list.Add((x, new Info(id, FriendlyName(p), $"{w}×{h}", x == 0 && y == 0, false)));
+                    list.Add((x, new Info(id, FriendlyName(p), $"{w}×{h}", x == 0 && y == 0, allOff, false)));
                 }
             }
             foreach (var (id, s) in OffScreens)
-                list.Add((s.X, new Info(id, s.Name, s.Source is { } m ? $"{m.SourceWidth}×{m.SourceHeight}" : "", false, true)));
+                list.Add((s.X, new Info(id, s.Name, s.Source is { } m ? $"{m.SourceWidth}×{m.SourceHeight}" : "", false, true, true)));
 
             // De izquierda a derecha, como están sobre el escritorio; los nombres repetidos se numeran.
             var ordered = list.OrderBy(e => e.X).Select(e => e.Info).ToList();
@@ -88,8 +91,24 @@ public static class Screens
         }
     }
 
-    /// <summary>Vuelve a encender una pantalla apagada desde la app.</summary>
+    /// <summary>
+    /// Enciende una pantalla. Si estaban todas apagadas con "Apagar pantallas", se despiertan y se apagan
+    /// las demás, para que quede encendida solo la que se tocó.
+    /// </summary>
     public static string? TurnOn(string id)
+    {
+        if (!Display.IsOff) return Attach(id);
+        Display.On();
+        var error = Attach(id);
+        string[] others;
+        lock (Gate)
+            others = Query(QDC_ONLY_ACTIVE_PATHS) is { } cfg ? [.. cfg.Paths.Select(Key).Distinct().Where(k => k != id)] : [];
+        foreach (var other in others) error ??= TurnOff(other);
+        return error;
+    }
+
+    /// <summary>Vuelve a activar una pantalla apagada sola desde la app.</summary>
+    static string? Attach(string id)
     {
         lock (Gate)
         {
@@ -119,7 +138,7 @@ public static class Screens
     {
         string[] ids;
         lock (Gate) ids = [.. OffScreens.Keys];
-        foreach (var id in ids) TurnOn(id);
+        foreach (var id in ids) Attach(id);
     }
 
     // ------------------------------------------------------------------ armado de la configuración

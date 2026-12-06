@@ -184,7 +184,6 @@ button.accent { background: var(--acc) !important; color: var(--acc-ink) !import
 .tile.danger { background: var(--red-soft); color: var(--red); }
 .tile.danger svg { color: var(--red); }
 .tile span { min-width: 0; }
-.tile small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile.app svg { color: var(--acc); }
 .span2 { grid-column: span 2; }
 .apps-hint { margin: 12px 4px 0; }

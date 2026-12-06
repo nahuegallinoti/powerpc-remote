@@ -22,7 +22,7 @@ public static class Apps
         if (AssocString("spotify", AssocStr.FriendlyAppName) != null)
             list.Add(new App("spotify", "Spotify", "music", null));
         list.Add(new App("settings", "Configuración", "gear", null));
-        list.Add(new App("calc", "Calculadora", "calc", null));
+        list.Add(new App("youtube", "YouTube", "play", browser is null ? null : "en " + browser));
         var custom = cfg.CurrentApps();
         for (var i = 0; i < custom.Count; i++)
         {
@@ -42,7 +42,7 @@ public static class Apps
             "explorer" => "", // ventana nueva del Explorador
             "spotify" => AssocString("spotify", AssocStr.FriendlyAppName) != null ? "spotify:" : null,
             "settings" => "ms-settings:",
-            "calc" => "calculator:",
+            "youtube" => "https://www.youtube.com/", // se abre en el navegador predeterminado (Chrome)
             _ when id.StartsWith('c') && int.TryParse(id.AsSpan(1), out var i) && i >= 0 && i < custom.Count &&
                    !string.IsNullOrWhiteSpace(custom[i].Target)
                 => custom[i].Target.Trim(),
