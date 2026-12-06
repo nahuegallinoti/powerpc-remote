@@ -21,7 +21,7 @@ Pensado para uso personal en la red de tu casa: no se publica en la App Store y 
 | **Mouse** | Trackpad: 1 dedo mueve, toque = clic, 2 dedos = scroll, toque con 2 = clic derecho, toque con 3 = clic medio, mantener = arrastrar. Botones Izq/medio/Der. |
 | **Teclado** | Escribe en vivo con el teclado del iPhone (acentos, ñ, emojis, dictado). Ctrl/Alt/Shift/Win (1 toque = una vez, 2 toques = fijo), flechas, F1–F12, atajos (copiar, pegar, deshacer…). |
 | **Pantalla** | Ves la pantalla de la PC (≈15 fps por la red local) y la manejás tocando: toque = clic ahí, mantener = clic derecho, arrastrar = arrastrar, pellizcar = zoom. Modo trackpad, modo rueda, teclado, varios monitores, 3 calidades. En horizontal ocupa toda la pantalla. |
-| **Control** | Play/pausa, anterior/siguiente, volumen. Alt+Tab, escritorio, maximizar… Bloquear, apagar/encender pantalla (por DDC/CI: el monitor queda apagado de verdad hasta que lo prendas desde la app o desde la bandeja), suspender, reiniciar, apagar. |
+| **Control** | Play/pausa, anterior/siguiente, volumen. Alt+Tab, escritorio, maximizar… Bloquear, apagar/encender pantalla (queda apagada aunque el mouse vibre; se prende con el botón de la app, la bandeja, un clic o una tecla), suspender, reiniciar, apagar. |
 | **Encender** | Si la PC está apagada la app lo detecta y muestra un botón de encendido (ver [Encender](#encender-wake-on-lan)). |
 
 ## Stack y por qué
@@ -104,7 +104,7 @@ agent/                 Agente de Windows (.NET 10)
   Input.cs             Mouse y teclado (SendInput, Unicode)
   Screen.cs            Captura GDI + cursor + JPEG
   Power.cs             Bloquear, suspender, apagar, reiniciar
-  Display.cs           Apagar/encender monitores (DDC/CI, con respaldo de Windows)
+  Display.cs           Apagar/encender pantalla (filtra micro-movimientos del mouse)
   Certs.cs             CA local y certificado del servidor (se renueva si cambia la IP)
   Config.cs            Token, PIN, puertos (%APPDATA%\PowerPC\config.json)
   TrayApp.cs           Ícono de bandeja y ventana de vinculación (QR + PIN)

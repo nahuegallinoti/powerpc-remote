@@ -3,84 +3,100 @@ using System.Runtime.InteropServices;
 namespace PowerPC.Agent;
 
 /// <summary>
-/// Apagado/encendido de monitores. Primero por DDC/CI (le ordena al monitor que entre en reposo por el cable de video):
-/// queda apagado de verdad y no se despierta solo por vibraciones del mouse. Si el monitor no soporta DDC/CI,
-/// se usa el apagado de Windows (SC_MONITORPOWER), que cualquier movimiento de mouse revierte.
+/// Apagado/encendido de pantalla.
+///
+/// Se usa el apagado de Windows (SC_MONITORPOWER): funciona con cualquier monitor y vuelve a prender siempre.
+/// Problema conocido: Windows prende la pantalla ante el menor movimiento del mouse, y los mouse gamer
+/// reportan micro-movimientos aunque nadie los toque. Por eso, mientras la pantalla está apagada desde la app,
+/// un hook de bajo nivel descarta los movimientos físicos del mouse. Un clic, la rueda o cualquier tecla
+/// en la PC la vuelven a prender normalmente; también el botón "Encender pantalla" del iPhone o de la bandeja.
+///
+/// (Se probó DDC/CI: el monitor se apagaba pero no respondía a la orden de encender.)
 /// </summary>
 public static class Display
 {
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    struct PHYSICAL_MONITOR { public IntPtr h; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string desc; }
-    delegate bool EnumProc(IntPtr hMon, IntPtr hdc, IntPtr rect, IntPtr data);
+    delegate IntPtr HookProc(int code, IntPtr wParam, IntPtr lParam);
 
-    [DllImport("user32.dll")] static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, EnumProc cb, IntPtr data);
-    [DllImport("dxva2.dll")] static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(IntPtr h, out uint n);
-    [DllImport("dxva2.dll")] static extern bool GetPhysicalMonitorsFromHMONITOR(IntPtr h, uint n, [Out] PHYSICAL_MONITOR[] arr);
-    [DllImport("dxva2.dll")] static extern bool GetVCPFeatureAndVCPFeatureReply(IntPtr h, byte code, IntPtr type, out uint cur, out uint max);
-    [DllImport("dxva2.dll")] static extern bool SetVCPFeature(IntPtr h, byte code, uint value);
-    [DllImport("dxva2.dll")] static extern bool DestroyPhysicalMonitors(uint n, PHYSICAL_MONITOR[] arr);
+    [StructLayout(LayoutKind.Sequential)]
+    struct MSLLHOOKSTRUCT { public int x, y; public uint mouseData, flags, time; public IntPtr extra; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct KBDLLHOOKSTRUCT { public uint vk, scan, flags, time; public IntPtr extra; }
+
+    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetWindowsHookEx(int id, HookProc fn, IntPtr mod, uint thread);
+    [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr h, int code, IntPtr w, IntPtr l);
+    [DllImport("kernel32.dll")] static extern IntPtr GetModuleHandle(string? name);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr w, IntPtr l);
 
-    const byte VCP_POWER = 0xD6;
-    const uint POWER_ON = 1, POWER_OFF = 4; // 4 = DPMS off (se puede volver a encender por DDC)
+    const int WH_KEYBOARD_LL = 13, WH_MOUSE_LL = 14;
+    const int WM_MOUSEMOVE = 0x0200;
+    const uint LLMHF_INJECTED = 0x1, LLKHF_INJECTED = 0x10;
 
-    static readonly Lock Gate = new();
-    static bool _softOff; // apagado por Windows (sin DDC)
+    // Los hooks de bajo nivel necesitan un hilo con bucle de mensajes: se instalan en el hilo de la UI (bandeja).
+    public static SynchronizationContext? Ui { get; set; }
 
-    static void ForEachMonitor(Action<IntPtr> act)
-    {
-        EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero, (h, _, _, _) =>
-        {
-            if (!GetNumberOfPhysicalMonitorsFromHMONITOR(h, out var n) || n == 0) return true;
-            var arr = new PHYSICAL_MONITOR[n];
-            if (!GetPhysicalMonitorsFromHMONITOR(h, n, arr)) return true;
-            try { foreach (var m in arr) act(m.h); }
-            finally { DestroyPhysicalMonitors(n, arr); }
-            return true;
-        }, IntPtr.Zero);
-    }
+    static readonly HookProc MouseProc = OnMouse, KeyProc = OnKey; // referencias vivas (evita que el GC los libere)
+    static IntPtr _mouseHook, _keyHook;
+    static volatile bool _off;
 
-    /// <summary>true si algún monitor está apagado (según DDC/CI o el último apagado por Windows).</summary>
-    public static bool IsOff
-    {
-        get
-        {
-            lock (Gate)
-            {
-                var off = false;
-                ForEachMonitor(h =>
-                {
-                    if (GetVCPFeatureAndVCPFeatureReply(h, VCP_POWER, IntPtr.Zero, out var cur, out _) && cur != POWER_ON) off = true;
-                });
-                return off || _softOff;
-            }
-        }
-    }
+    public static bool IsOff => _off;
 
     public static void Off()
     {
-        lock (Gate)
-        {
-            var any = false;
-            ForEachMonitor(h => { if (SetVCPFeature(h, VCP_POWER, POWER_OFF)) any = true; });
-            if (!any)
-            {
-                _softOff = true;
-                PostMessage(0xFFFF, 0x0112 /* WM_SYSCOMMAND */, 0xF170 /* SC_MONITORPOWER */, 2);
-            }
-        }
+        _off = true;
+        RunOnUi(InstallHooks);
+        // Pequeña espera para que el toque en el iPhone no cuente como actividad y se aplique el filtro
+        Task.Delay(300).ContinueWith(_ => { if (_off) PostMessage(0xFFFF, 0x0112 /* WM_SYSCOMMAND */, 0xF170 /* SC_MONITORPOWER */, 2); });
     }
 
     public static void On()
     {
-        lock (Gate)
+        _off = false;
+        RunOnUi(RemoveHooks);
+        PostMessage(0xFFFF, 0x0112, 0xF170, -1);
+        // Movimiento mínimo (inyectado): es lo que realmente despierta la pantalla
+        Input.MoveRelative(1, 0);
+        Input.MoveRelative(-1, 0);
+    }
+
+    static void RunOnUi(Action a)
+    {
+        if (Ui != null) Ui.Post(_ => a(), null); else a();
+    }
+
+    static void InstallHooks()
+    {
+        var mod = GetModuleHandle(null);
+        if (_mouseHook == IntPtr.Zero) _mouseHook = SetWindowsHookEx(WH_MOUSE_LL, MouseProc, mod, 0);
+        if (_keyHook == IntPtr.Zero) _keyHook = SetWindowsHookEx(WH_KEYBOARD_LL, KeyProc, mod, 0);
+    }
+
+    static void RemoveHooks()
+    {
+        if (_mouseHook != IntPtr.Zero) { UnhookWindowsHookEx(_mouseHook); _mouseHook = IntPtr.Zero; }
+        if (_keyHook != IntPtr.Zero) { UnhookWindowsHookEx(_keyHook); _keyHook = IntPtr.Zero; }
+    }
+
+    static IntPtr OnMouse(int code, IntPtr wParam, IntPtr lParam)
+    {
+        if (code >= 0 && _off)
         {
-            _softOff = false;
-            ForEachMonitor(h => SetVCPFeature(h, VCP_POWER, POWER_ON));
-            PostMessage(0xFFFF, 0x0112, 0xF170, -1);
-            // Un movimiento mínimo despierta la pantalla si se había apagado por Windows
-            Input.MoveRelative(1, 0);
-            Input.MoveRelative(-1, 0);
+            var info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
+            var injected = (info.flags & LLMHF_INJECTED) != 0;
+            if ((int)wParam == WM_MOUSEMOVE && !injected) return 1; // descartar vibración del sensor
+            // Clic/rueda en la PC o uso del trackpad desde el iPhone: la pantalla se prende normalmente
+            _off = false; RunOnUi(RemoveHooks);
         }
+        return CallNextHookEx(_mouseHook, code, wParam, lParam);
+    }
+
+    static IntPtr OnKey(int code, IntPtr wParam, IntPtr lParam)
+    {
+        if (code >= 0 && _off)
+        {
+            var info = Marshal.PtrToStructure<KBDLLHOOKSTRUCT>(lParam);
+            if ((info.flags & LLKHF_INJECTED) == 0) { _off = false; RunOnUi(RemoveHooks); }
+        }
+        return CallNextHookEx(_keyHook, code, wParam, lParam);
     }
 }
