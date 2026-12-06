@@ -176,7 +176,8 @@ button.accent { background: var(--acc) !important; color: var(--acc-ink) !import
 .tile small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tile.app svg { color: var(--acc); }
 .span2 { grid-column: span 2; }
-.apps-hint { margin: 18px 4px 0; }
+.apps-hint { margin: 12px 4px 0; }
+.pad-mini { flex: 1 0 200px; margin-top: 16px; }
 
 /* ---------- Control ---------- */
 .card { background: var(--s1); border: 1px solid var(--line); border-radius: 22px; padding: 18px 16px 14px; }

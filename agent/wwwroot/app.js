@@ -313,7 +313,7 @@ function trackpad(el, hooks = {}) {
   window.addEventListener('mouseup', () => { if (md && md.moved < 4) click(); md = null; });
 }
 
-trackpad($('#pad'));
+$$('.pad').forEach((el) => trackpad(el)); // pestañas Mouse y Apps
 
 // Botones físicos del mouse (mantener = mantener apretado)
 $$('[data-mouse]').forEach((b) => {
