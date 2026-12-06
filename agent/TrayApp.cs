@@ -126,6 +126,12 @@ sealed class PairForm : Form
         Controls.Add(L(cfg.Pin[..3] + " " + cfg.Pin[3..], 402, 30f, true, Color.FromArgb(94, 234, 160)));
         Controls.Add(L($"App segura:  https://{ip}:{cfg.HttpsPort}", 488, 9f, color: muted));
         Controls.Add(L(nic != null ? $"Wake-on-LAN →  MAC {nic.Mac}  ·  broadcast {nic.Broadcast}" : "", 512, 9f, color: muted));
-        Controls.Add(L("El iPhone tiene que estar en la misma red Wi-Fi.", 552, 9f, color: muted));
+        Controls.Add(L("El PIN sirve solo mientras esta ventana está abierta (10 min).", 552, 9f, color: muted));
+
+        // Vinculación habilitada solo mientras se ve esta ventana; se cierra sola a los 10 minutos.
+        var timeout = new System.Windows.Forms.Timer { Interval = 10 * 60 * 1000 };
+        timeout.Tick += (_, _) => Close();
+        Shown += (_, _) => { Server.PairingOpen = true; timeout.Start(); };
+        FormClosed += (_, _) => { Server.PairingOpen = false; timeout.Dispose(); };
     }
 }

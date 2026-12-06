@@ -62,7 +62,7 @@ Opcional: `.\scripts\install.ps1 -DisableFastStartup` desactiva el *inicio rápi
 3. **Abrir PowerPC** → Compartir → **Agregar a pantalla de inicio**.
 4. Abrila desde el ícono e ingresá el **PIN** que muestra la PC.
 
-> Sin el certificado también funciona (botón “Usar sin certificado”), pero sin modo offline: con la PC apagada la app no abre y el encendido lo hacés directo desde el atajo.
+> El puerto `7700` (http, sin cifrar) solo sirve la página de configuración y el certificado; la app, el control y la API funcionan únicamente por `https://…:7701`.
 
 ### Encender (Wake-on-LAN)
 
@@ -82,8 +82,11 @@ Además, en la PC:
 ## Seguridad
 
 - Todo se queda en la red local; el firewall solo acepta conexiones de tu subred.
-- El teléfono se vincula con un PIN de 6 dígitos (con bloqueo tras 5 intentos fallidos) y recibe un token aleatorio de 192 bits. Bandeja → **Desvincular todos los dispositivos** genera PIN y token nuevos.
-- Token, PIN y la clave de la CA quedan solo en `%APPDATA%\PowerPC` (nunca en el repo).
+- **Vinculación:** el PIN de 6 dígitos solo funciona mientras la ventana **Vincular iPhone** está abierta en la PC (se cierra sola a los 10 min) y se bloquea tras 5 intentos fallidos. El teléfono recibe un token aleatorio de 192 bits. Bandeja → **Desvincular todos los dispositivos** genera PIN y token nuevos.
+- **Cifrado:** el control, la pantalla y la API van solo por HTTPS; el puerto http se limita a la página de configuración.
+- **Certificado acotado:** la CA local tiene *Name Constraints*: solo puede certificar esta PC, `*.local` y redes privadas (192.168/16, 10/8, 172.16/12, 100.64/10). Aunque alguien robara su clave, no podría suplantar sitios de internet en tu iPhone.
+- **Claves:** token, PIN y claves quedan en `%APPDATA%\PowerPC` (nunca en el repo), con acceso solo para tu usuario y SYSTEM, y las claves privadas cifradas con DPAPI.
+- PowerPC corre elevado (para poder manejar también ventanas de administrador): el token del iPhone equivale a control total de la PC.
 - Límites de Windows: la pantalla de bloqueo, Ctrl+Alt+Supr y los diálogos de UAC están en el “escritorio seguro” y no se pueden controlar de forma remota.
 
 ## Uso desde fuera de casa

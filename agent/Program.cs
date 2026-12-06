@@ -22,7 +22,7 @@ static class Program
         }
 
         using var tray = new TrayApp(cfg);
-        if (cfg.IsNew || args.Contains("--pair")) tray.ShowPairing();
+        if (cfg.IsNew || certs.CaRenewed || args.Contains("--pair")) tray.ShowPairing();
         Application.Run();
         server.StopAsync().Wait(2000);
     }

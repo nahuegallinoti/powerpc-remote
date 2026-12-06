@@ -18,6 +18,9 @@ public sealed class Server(Config cfg, Certs certs)
     public static int Clients => _clients;
     public static event Action? ClientsChanged;
 
+    /// <summary>El PIN solo sirve mientras la ventana "Vincular iPhone" está abierta en la PC.</summary>
+    public static volatile bool PairingOpen;
+
     // Anti fuerza bruta del PIN
     int _pinFailures;
     DateTime _pinLockedUntil = DateTime.MinValue;
@@ -38,6 +41,28 @@ public sealed class Server(Config cfg, Certs certs)
         var files = new ManifestEmbeddedFileProvider(typeof(Server).Assembly, "wwwroot");
         var types = new FileExtensionContentTypeProvider();
         types.Mappings[".webmanifest"] = "application/manifest+json";
+
+        // El puerto http (sin cifrar) solo sirve para configurar: página de ayuda, certificado y ping.
+        // Todo lo demás (app, API, control) va solo por https. Desde esta misma PC (localhost) se permite todo.
+        app.Use(async (ctx, next) =>
+        {
+            if (ctx.Connection.LocalPort == cfg.HttpPort && !IsLoopback(ctx.Connection.RemoteIpAddress))
+            {
+                var path = ctx.Request.Path.Value ?? "/";
+                if (!HttpAllowed(path))
+                {
+                    if (ctx.WebSockets.IsWebSocketRequest || path.StartsWith("/api/", StringComparison.Ordinal) ||
+                        !HttpMethods.IsGet(ctx.Request.Method))
+                    {
+                        ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+                        return;
+                    }
+                    ctx.Response.Redirect($"https://{ctx.Request.Host.Host}:{cfg.HttpsPort}{path}{ctx.Request.QueryString}");
+                    return;
+                }
+            }
+            await next();
+        });
 
         app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(15) });
         app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
@@ -61,6 +86,8 @@ public sealed class Server(Config cfg, Certs certs)
         {
             var body = await JsonSerializer.DeserializeAsync<JsonElement>(ctx.Request.Body);
             var pin = body.TryGetProperty("pin", out var p) ? p.GetString() ?? "" : "";
+            if (!PairingOpen)
+                return Results.Json(new { error = "En la PC abrí PowerPC → \"Vincular iPhone…\" y volvé a intentar." }, statusCode: 403);
             lock (_pinGate)
             {
                 if (DateTime.UtcNow < _pinLockedUntil)
@@ -118,6 +145,12 @@ public sealed class Server(Config cfg, Certs certs)
     }
 
     public Task StopAsync() => _app?.StopAsync() ?? Task.CompletedTask;
+
+    static bool IsLoopback(System.Net.IPAddress? ip) =>
+        ip != null && System.Net.IPAddress.IsLoopback(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip);
+
+    static bool HttpAllowed(string path) =>
+        path is "/setup.html" or "/ca.cer" or "/api/ping" or "/app.css" || path.StartsWith("/icons/", StringComparison.Ordinal);
 
     static void Track(int d) { Interlocked.Add(ref _clients, d); ClientsChanged?.Invoke(); }
 

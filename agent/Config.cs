@@ -1,6 +1,8 @@
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text.Json;
 
 namespace PowerPC.Agent;
@@ -13,8 +15,11 @@ public sealed class Config
     public int HttpPort { get; set; } = 7700;
     public int HttpsPort { get; set; } = 7701;
     public int JpegQuality { get; set; } = 60;
+    public int SecurityVersion { get; set; }
 
-    /// <summary>true la primera vez que corre (para abrir la ventana de vinculación).</summary>
+    const int CurrentSecurityVersion = 2;
+
+    /// <summary>true si hay que (re)vincular el iPhone: primera vez o migración de seguridad.</summary>
     [System.Text.Json.Serialization.JsonIgnore] public bool IsNew { get; private set; }
 
     public static string Dir { get; } =
@@ -26,15 +31,56 @@ public sealed class Config
     public static Config Load()
     {
         Directory.CreateDirectory(Dir);
+        Harden();
         Config cfg;
         try { cfg = JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath)) ?? new Config(); }
-        catch { cfg = new Config { IsNew = true }; }
+        catch { cfg = new Config { IsNew = true, SecurityVersion = CurrentSecurityVersion }; }
 
         var dirty = false;
+        if (cfg.SecurityVersion < CurrentSecurityVersion)
+        {
+            // v2: la clave pudo viajar sin cifrar (http) → token y PIN nuevos
+            cfg.Token = NewToken();
+            cfg.Pin = NewPin();
+            cfg.SecurityVersion = CurrentSecurityVersion;
+            cfg.IsNew = true;
+            dirty = true;
+        }
         if (string.IsNullOrWhiteSpace(cfg.Token)) { cfg.Token = NewToken(); dirty = true; }
         if (string.IsNullOrWhiteSpace(cfg.Pin)) { cfg.Pin = NewPin(); dirty = true; }
         if (dirty) cfg.Save();
         return cfg;
+    }
+
+    /// <summary>
+    /// La carpeta guarda el token y las claves: acceso solo para este usuario y SYSTEM (sin herencia de permisos).
+    /// </summary>
+    static void Harden()
+    {
+        try
+        {
+            var me = WindowsIdentity.GetCurrent().User!;
+            var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+            const InheritanceFlags inherit = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+
+            var dirSec = new DirectorySecurity();
+            dirSec.SetAccessRuleProtection(true, false);
+            dirSec.SetOwner(me);
+            dirSec.AddAccessRule(new FileSystemAccessRule(me, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+            dirSec.AddAccessRule(new FileSystemAccessRule(system, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
+            new DirectoryInfo(Dir).SetAccessControl(dirSec);
+
+            foreach (var f in new DirectoryInfo(Dir).GetFiles())
+            {
+                var fs = new FileSecurity();
+                fs.SetAccessRuleProtection(true, false);
+                fs.SetOwner(me);
+                fs.AddAccessRule(new FileSystemAccessRule(me, FileSystemRights.FullControl, AccessControlType.Allow));
+                fs.AddAccessRule(new FileSystemAccessRule(system, FileSystemRights.FullControl, AccessControlType.Allow));
+                f.SetAccessControl(fs);
+            }
+        }
+        catch { /* sin permisos para cambiar ACL: se sigue igual */ }
     }
 
     public void Save() => File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
