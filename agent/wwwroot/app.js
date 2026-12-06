@@ -178,6 +178,7 @@ async function loadInfo() {
     monitors = i.monitors;
     paintScreenBtn(i.screenOff);
     if (i.volume) paintVol(i.volume);
+    if (i.apps) paintApps(i.apps);
   } catch { /* sin info */ }
 }
 
@@ -201,6 +202,7 @@ function setTab(t) {
   if (t === 'scr') { startStream(); requestAnimationFrame(fit); } else stopStream();
   clearInterval(volPoll);
   if (t === 'ctl' && wsReady) { loadInfo(); volPoll = setInterval(refreshVol, 3000); }
+  if (t === 'app' && wsReady) loadInfo();
   keepAwake(t === 'scr');
   if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
 }
@@ -426,6 +428,27 @@ $$('[data-power]').forEach((b) => b.addEventListener('click', async () => {
     toast(msg[b.dataset.power] || 'Listo');
   } catch (err) { toast('Error: ' + err.message); }
 }));
+
+// ---------------------------------------------------------------- apps
+
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+function paintApps(apps) {
+  const box = $('#apps');
+  box.innerHTML = apps.map((a) =>
+    `<button class="tile app" data-app="${esc(a.id)}">${icon(a.icon)}<span>${esc(a.name)}${a.detail ? `<small>${esc(a.detail)}</small>` : ''}</span></button>`,
+  ).join('');
+}
+
+$('#apps').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-app]');
+  if (!b) return;
+  haptic();
+  try {
+    await api('/api/apps/' + encodeURIComponent(b.dataset.app), 'POST');
+    toast('Abriendo ' + b.querySelector('span').firstChild.textContent + '…');
+  } catch (err) { toast('No se pudo abrir: ' + err.message); }
+});
 
 // ---------------------------------------------------------------- pantalla remota
 

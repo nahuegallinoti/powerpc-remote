@@ -7,7 +7,7 @@ Pensado para uso personal en la red de tu casa: no se publica en la App Store y 
  iPhone (web app en la pantalla de inicio)          PC con Windows
 ┌──────────────────────────────┐   Wi-Fi / LAN   ┌──────────────────────────────┐
 │ Mouse · Teclado · Pantalla · │ ◄─ HTTPS + WS ─►│ PowerPC.exe (bandeja)        │
-│ Control · Encender           │                 │ SendInput · captura · energía │
+│ Apps · Control · Encender    │                 │ SendInput · captura · energía │
 └──────────────┬───────────────┘                 └──────────────▲───────────────┘
                │ abre el atajo "Encender PC"                    │ paquete mágico
                ▼                                                │ (Wake-on-LAN)
@@ -21,6 +21,7 @@ Pensado para uso personal en la red de tu casa: no se publica en la App Store y 
 | **Mouse** | Trackpad: 1 dedo mueve, toque = clic, 2 dedos = scroll, toque con 2 = clic derecho, toque con 3 = clic medio, mantener = arrastrar. Botones Izq/medio/Der. |
 | **Teclado** | Escribe en vivo con el teclado del iPhone (acentos, ñ, emojis, dictado). Ctrl/Alt/Shift/Win (1 toque = una vez, 2 toques = fijo), flechas, F1–F12, atajos. **Portapapeles compartido**: pegar en la PC lo copiado en el iPhone y copiar al iPhone lo de la PC. |
 | **Pantalla** | Ves la pantalla de la PC (≈15 fps por la red local) y la manejás tocando: toque = clic ahí, mantener = clic derecho, arrastrar = arrastrar, pellizcar = zoom. Modo trackpad, modo rueda, teclado, varios monitores, 3 calidades. En horizontal ocupa toda la pantalla. Mientras la mirás, el iPhone no se bloquea. |
+| **Apps** | Botones para abrir programas en la PC: navegador predeterminado, Explorador de archivos, Spotify (si está instalado), Configuración, Calculadora y [las que agregues vos](#agregar-apps). |
 | **Control** | Play/pausa, anterior/siguiente y **volumen real de Windows** (barra + silencio). Alt+Tab, escritorio, maximizar… Bloquear, apagar/encender pantalla (queda apagada aunque el mouse vibre), suspender, reiniciar, apagar. |
 | **Encender** | Si la PC está apagada la app lo detecta y muestra un botón de encendido (ver [Encender](#encender-wake-on-lan)). |
 
@@ -79,6 +80,23 @@ Además, en la PC:
 
 **Recomendado:** en el router, reservá una IP fija para la PC (reserva DHCP). Si la IP cambia, la app del iPhone queda apuntando a la vieja.
 
+### Agregar apps
+
+En la PC abrí `%APPDATA%\PowerPC\config.json` y agregá una lista `Apps` con el nombre del botón y lo que abre
+(la ruta de un `.exe` o de una carpeta, o una URI; en JSON cada `\` va doble). Aparecen en la pestaña **Apps** al volver a abrirla, sin reiniciar nada:
+
+```json
+"Apps": [
+  { "Name": "Discord", "Target": "discord://" },
+  { "Name": "Steam", "Target": "steam://open/main" },
+  { "Name": "VS Code", "Target": "C:\\Users\\vos\\AppData\\Local\\Programs\\Microsoft VS Code\\Code.exe" },
+  { "Name": "Descargas", "Target": "C:\\Users\\vos\\Downloads" }
+]
+```
+
+Las apps se abren con tu usuario normal (sin permisos de administrador), igual que si las abrieras desde el menú Inicio.
+El iPhone solo puede elegir un botón de esta lista: no puede mandar rutas ni comandos propios.
+
 ## Seguridad
 
 - Todo se queda en la red local; el firewall solo acepta conexiones de tu subred.
@@ -107,6 +125,7 @@ agent/                 Agente de Windows (.NET 10)
   Input.cs             Mouse y teclado (SendInput, Unicode)
   Screen.cs            Captura GDI + cursor + JPEG
   Power.cs             Bloquear, suspender, apagar, reiniciar
+  Apps.cs              Abrir programas (navegador, Explorador, Spotify, apps propias) sin elevar
   Display.cs           Apagar/encender pantalla (filtra micro-movimientos del mouse)
   Audio.cs             Volumen de Windows (Core Audio) y portapapeles
   Certs.cs             CA local y certificado del servidor (se renueva si cambia la IP)
@@ -127,7 +146,8 @@ Desarrollo: `dotnet run --project agent` y abrí `http://localhost:7700/` en el 
 `{t:"s",dx,dy}` rueda · `{t:"x",s:"texto"}` escribir · `{t:"k",k:"enter",m:["ctrl"]}` tecla ·
 `{t:"vol",v:0-100}` volumen · `{t:"mute",m:true}` silencio.
 
-API (con `Authorization: Bearer TOKEN`): `GET /api/info`, `GET /api/volume`, `GET|POST /api/clipboard`, `POST /api/power/{lock|monitor_off|monitor_on|sleep|restart|shutdown|cancel}`.
+API (con `Authorization: Bearer TOKEN`): `GET /api/info`, `GET /api/volume`, `GET|POST /api/clipboard`, `POST /api/power/{lock|monitor_off|monitor_on|sleep|restart|shutdown|cancel}`,
+`POST /api/apps/{id}` (los ids vienen en `apps` de `/api/info`).
 
 `/stream?t=TOKEN` envía frames JPEG binarios; el cliente responde `"n"` por cada frame dibujado y puede mandar `{mon,w,q}` para cambiar monitor, ancho y calidad.
 

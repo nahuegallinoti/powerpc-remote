@@ -103,7 +103,7 @@ main { flex: 1; min-height: 0; position: relative; }
 @keyframes tabin { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 
 .tabs {
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   padding: 6px 8px calc(var(--safe-b) + 4px);
   border-top: 1px solid var(--line); background: #0b0b0ee6;
   -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
@@ -172,6 +172,11 @@ button.accent { background: var(--acc) !important; color: var(--acc-ink) !import
 .tile.on svg { color: var(--acc); }
 .tile.danger { background: var(--red-soft); color: var(--red); }
 .tile.danger svg { color: var(--red); }
+.tile span { min-width: 0; }
+.tile small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile.app svg { color: var(--acc); }
+.span2 { grid-column: span 2; }
+.apps-hint { margin: 18px 4px 0; }
 
 /* ---------- Control ---------- */
 .card { background: var(--s1); border: 1px solid var(--line); border-radius: 22px; padding: 18px 16px 14px; }

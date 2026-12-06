@@ -113,6 +113,7 @@ public sealed class Server(Config cfg, Certs certs)
                 monitors = ScreenCapture.Monitors(),
                 screenOff = Display.IsOff,
                 volume = Audio.Get(),
+                apps = Apps.List(cfg),
             });
         });
 
@@ -122,6 +123,12 @@ public sealed class Server(Config cfg, Certs certs)
             if (!Power.Run(action)) return Results.NotFound();
             bool? screenOff = action switch { "monitor_off" => true, "monitor_on" => false, _ => null };
             return Results.Json(new { ok = true, screenOff });
+        });
+
+        app.MapPost("/api/apps/{id}", (HttpContext ctx, string id) =>
+        {
+            if (!Authorized(ctx)) return Results.Unauthorized();
+            return Apps.Open(cfg, id) ? Results.Json(new { ok = true }) : Results.NotFound();
         });
 
         app.MapGet("/api/volume", (HttpContext ctx) =>

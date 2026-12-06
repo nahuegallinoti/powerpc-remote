@@ -40,6 +40,12 @@
     <symbol id="i-hd" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9v6M6 12h4M10 9v6M14 9v6h2a3 3 0 0 0 0-6z"/></symbol>
     <symbol id="i-clip-up" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 3-3 3 3M12 11v7"/></symbol>
     <symbol id="i-clip-down" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 15 3 3 3-3M12 18v-7"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+    <symbol id="i-calc" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M8 6h8v3H8zM8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/></symbol>
+    <symbol id="i-app" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></symbol>
   </svg>
 
   <!-- Feedback háptico (iOS 18+): tocar un <label> de un switch vibra -->
@@ -145,6 +151,13 @@
         <input id="scr-type" class="ghost-input" aria-label="Escribir en la PC" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
       </div>
 
+      <!-- Apps -->
+      <div class="tab" id="t-app" hidden>
+        <h2 class="sec">Abrir en la PC</h2>
+        <div class="grid2" id="apps"><p class="muted small span2">Cargando…</p></div>
+        <p class="muted small apps-hint">Para sumar otras apps, agregalas en <b>config.json</b> de la PC (ver README).</p>
+      </div>
+
       <!-- Control -->
       <div class="tab" id="t-ctl" hidden>
         <div class="card media">
@@ -188,6 +201,7 @@
       <button data-tab="pad" class="on"><svg><use href="#i-pad"/></svg><span>Mouse</span></button>
       <button data-tab="kbd"><svg><use href="#i-kbd"/></svg><span>Teclado</span></button>
       <button data-tab="scr"><svg><use href="#i-monitor"/></svg><span>Pantalla</span></button>
+      <button data-tab="app"><svg><use href="#i-grid"/></svg><span>Apps</span></button>
       <button data-tab="ctl"><svg><use href="#i-power"/></svg><span>Control</span></button>
     </nav>
   </section>

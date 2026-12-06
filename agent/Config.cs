@@ -16,6 +16,8 @@ public sealed class Config
     public int HttpsPort { get; set; } = 7701;
     public int JpegQuality { get; set; } = 60;
     public int SecurityVersion { get; set; }
+    /// <summary>Apps propias para la pestaña Apps (ruta a un .exe o una URI). Se editan solo en la PC.</summary>
+    public List<CustomApp> Apps { get; set; } = [];
 
     const int CurrentSecurityVersion = 2;
 
@@ -81,6 +83,18 @@ public sealed class Config
             }
         }
         catch { /* sin permisos para cambiar ACL: se sigue igual */ }
+    }
+
+    /// <summary>Relee las apps propias del archivo, para que se vean sin reiniciar PowerPC después de editarlo.</summary>
+    public List<CustomApp> CurrentApps()
+    {
+        try
+        {
+            var disk = JsonSerializer.Deserialize<Config>(File.ReadAllText(FilePath));
+            if (disk?.Apps != null) Apps = disk.Apps;
+        }
+        catch { /* archivo a medio editar o inválido: se usa lo último que se leyó bien */ }
+        return Apps;
     }
 
     public void Save() => File.WriteAllText(FilePath, JsonSerializer.Serialize(this, Json));
