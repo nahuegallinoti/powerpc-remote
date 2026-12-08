@@ -131,7 +131,7 @@ sealed class PairForm : Form
         // Vinculación habilitada solo mientras se ve esta ventana; se cierra sola a los 10 minutos.
         var timeout = new System.Windows.Forms.Timer { Interval = 10 * 60 * 1000 };
         timeout.Tick += (_, _) => Close();
-        Shown += (_, _) => { Server.PairingOpen = true; timeout.Start(); };
-        FormClosed += (_, _) => { Server.PairingOpen = false; timeout.Dispose(); };
+        Shown += (_, _) => { Server.SetPairing(true); timeout.Start(); };
+        FormClosed += (_, _) => { Server.SetPairing(false); timeout.Dispose(); };
     }
 }

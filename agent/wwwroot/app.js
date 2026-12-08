@@ -55,12 +55,15 @@ async function ping(timeout = 1800) {
 }
 
 async function api(path, method = 'GET', body) {
+  const token = S.token;
   const r = await fetch(path, {
     method, cache: 'no-store',
-    headers: { Authorization: 'Bearer ' + S.token, 'Content-Type': 'application/json' },
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (r.status === 401) { unpair(); throw new Error('No autorizado'); }
+  // Solo desvincula si el token rechazado es el actual: una respuesta tardía a un pedido hecho con
+  // el token anterior no tiene que borrar el que se acaba de obtener al vincular de nuevo.
+  if (r.status === 401) { if (token === S.token) unpair(); throw new Error('No autorizado'); }
   if (!r.ok) {
     const j = await r.json().catch(() => null);
     throw Object.assign(new Error(j?.error || 'HTTP ' + r.status), { data: j });
@@ -115,10 +118,12 @@ async function check() {
   }
   $('#pcname').textContent = alive.name;
   if (!S.token) { show('pair'); setTimeout(() => $('#pin').focus(), 300); return; }
+  const token = S.token;
   try {
-    const r = await fetch('/api/info', { headers: { Authorization: 'Bearer ' + S.token }, cache: 'no-store' });
-    if (r.status === 401) return unpair();
+    const r = await fetch('/api/info', { headers: { Authorization: 'Bearer ' + token }, cache: 'no-store' });
+    if (r.status === 401) { if (token === S.token) unpair(); return; } // ver api(): no borrar un token más nuevo
   } catch { /* se reintenta */ }
+  if (token !== S.token) return; // mientras tanto se desvinculó o se vinculó de nuevo: lo sigue el otro ciclo
   retry++;
   scheduleCheck(Math.min(3000, 200 * retry));
   connect();
@@ -152,18 +157,54 @@ $('#wake-help').addEventListener('click', () => { $('#help-name').textContent = 
 
 // ---------------------------------------------------------------- vinculación
 
+const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+const pinEl = $('#pin');
+let pairing = false;
+
+// Solo dígitos, aunque se pegue "123 456" como lo muestra la PC
+pinEl.addEventListener('input', () => {
+  const digits = pinEl.value.replace(/\D/g, '').slice(0, 6);
+  if (digits !== pinEl.value) pinEl.value = digits;
+});
+
+/** Un intento de vinculación. Lanza si no hubo respuesta (sin red, conexión cortada, sin contestar a tiempo). */
+async function pairOnce(pin) {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), 4000);
+  try {
+    const r = await fetch('/api/pair', {
+      method: 'POST', cache: 'no-store', signal: ac.signal,
+      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }),
+    });
+    return { ok: r.ok, status: r.status, data: await r.json().catch(() => null) };
+  } finally { clearTimeout(t); }
+}
+
 $('#pair-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const pin = $('#pin').value.trim();
-  $('#pair-err').textContent = '';
+  if (pairing) return; // un toque doble no manda el PIN dos veces
+  const pin = pinEl.value.replace(/\D/g, '');
+  const err = $('#pair-err'), btn = $('#pair-form button');
+  if (pin.length !== 6) { err.textContent = 'El PIN tiene 6 dígitos.'; return; }
+  pairing = true; btn.disabled = true; btn.textContent = 'Vinculando…';
+  err.textContent = '';
   try {
-    const r = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin }) });
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error || 'Error');
-    S.token = j.token; store.set('token', S.token);
-    $('#pin').value = ''; $('#pin').blur();
+    // Al volver de segundo plano, iOS suele fallar el primer pedido porque reusa una conexión que ya
+    // se cortó: si no hubo respuesta se reintenta solo. Una respuesta del agente (PIN incorrecto,
+    // ventana cerrada…) no se reintenta, para no gastar intentos.
+    let res = null;
+    for (let i = 0; i < 4 && !res; i++) {
+      if (i) await sleep(300 * i);
+      try { res = await pairOnce(pin); } catch { /* sin respuesta: se reintenta */ }
+    }
+    if (!res) { err.textContent = 'No se pudo conectar con la PC. Revisá el Wi-Fi y volvé a intentar.'; return; }
+    if (!res.ok || !res.data?.token) { err.textContent = res.data?.error || `La PC respondió con un error (${res.status}).`; return; }
+    S.token = res.data.token; store.set('token', S.token);
+    pinEl.value = ''; pinEl.blur();
     haptic(); connect();
-  } catch (err) { $('#pair-err').textContent = err.message; }
+  } finally {
+    pairing = false; btn.disabled = false; btn.textContent = 'Vincular';
+  }
 });
 
 function unpair() {

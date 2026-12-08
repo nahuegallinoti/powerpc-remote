@@ -22,9 +22,24 @@ public sealed class Server(Config cfg, Certs certs)
     public static volatile bool PairingOpen;
 
     // Anti fuerza bruta del PIN
-    int _pinFailures;
-    DateTime _pinLockedUntil = DateTime.MinValue;
-    readonly Lock _pinGate = new();
+    static int _pinFailures;
+    static DateTime _pinLockedUntil = DateTime.MinValue;
+    static readonly Lock _pinGate = new();
+
+    /// <summary>
+    /// Abre o cierra la vinculación (lo hace la ventana "Vincular iPhone").
+    /// Al abrirla se olvidan los errores anteriores: si no, los de días atrás se iban sumando y un
+    /// solo error nuevo bloqueaba el PIN correcto por un minuto. Abrir la ventana exige estar en la PC,
+    /// así que quien prueba PIN desde la red sigue limitado a 5 intentos por minuto.
+    /// </summary>
+    public static void SetPairing(bool open)
+    {
+        lock (_pinGate)
+        {
+            if (open) { _pinFailures = 0; _pinLockedUntil = DateTime.MinValue; }
+            PairingOpen = open;
+        }
+    }
 
     public async Task StartAsync()
     {
@@ -84,10 +99,22 @@ public sealed class Server(Config cfg, Certs certs)
 
         app.MapPost("/api/pair", async (HttpContext ctx) =>
         {
-            var body = await JsonSerializer.DeserializeAsync<JsonElement>(ctx.Request.Body);
-            var pin = body.TryGetProperty("pin", out var p) ? p.GetString() ?? "" : "";
+            var pin = "";
+            try
+            {
+                var body = await JsonSerializer.DeserializeAsync<JsonElement>(ctx.Request.Body);
+                if (body.ValueKind == JsonValueKind.Object && body.TryGetProperty("pin", out var p))
+                    pin = p.ValueKind == JsonValueKind.String ? p.GetString() ?? "" : p.GetRawText();
+            }
+            catch (JsonException) { /* cuerpo vacío o cortado: se trata como PIN incompleto */ }
             if (!PairingOpen)
                 return Results.Json(new { error = "En la PC abrí PowerPC → \"Vincular iPhone…\" y volvé a intentar." }, statusCode: 403);
+
+            // Se comparan solo los dígitos (la PC lo muestra como "123 456"). Un PIN incompleto no es un
+            // intento de adivinarlo: se rechaza sin gastar ninguno de los 5 permitidos.
+            pin = string.Concat(pin.Where(char.IsAsciiDigit));
+            if (pin.Length != cfg.Pin.Length)
+                return Results.Json(new { error = "El PIN tiene 6 dígitos." }, statusCode: 400);
             lock (_pinGate)
             {
                 if (DateTime.UtcNow < _pinLockedUntil)

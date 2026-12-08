@@ -61,8 +61,8 @@
     <div class="logo"><svg><use href="#i-power"/></svg></div>
     <h1>Vincular con tu PC</h1>
     <p class="muted">En la PC abrí <b>Vincular iPhone…</b> desde el ícono de la bandeja<br>e ingresá el PIN que aparece.</p>
-    <form id="pair-form" autocomplete="off">
-      <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="••••••" autocomplete="one-time-code" aria-label="PIN">
+    <form id="pair-form" autocomplete="off" novalidate>
+      <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="12" placeholder="••••••" autocomplete="one-time-code" aria-label="PIN de 6 dígitos">
       <button class="btn primary" type="submit">Vincular</button>
     </form>
     <p id="pair-err" class="err" role="alert"></p>
