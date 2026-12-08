@@ -42,7 +42,9 @@ svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width:
 
 #hx, #hxl { position: fixed; left: -100px; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 
-.view { position: fixed; inset: 0; display: flex; flex-direction: column; }
+/* --kb: alto del teclado del iPhone (lo calcula app.js), para que no tape lo que se escribe */
+.view { position: fixed; inset: 0; bottom: var(--kb, 0px); display: flex; flex-direction: column; }
+body.kb .tabs { display: none; }
 .view.center { align-items: center; justify-content: center; text-align: center; padding: 24px; }
 
 /* Respuesta táctil común: los botones se hunden un poco al tocarlos */
@@ -152,23 +154,25 @@ main { flex: 1; min-height: 0; position: relative; }
 .pip { display: inline-block; width: 6px; height: 14px; border-radius: 3px; background: currentColor; }
 
 /* ---------- Teclado ---------- */
-.typebox { position: relative; }
+/* El fondo va en la caja y no en el textarea: en iOS el campo enfocado se pinta por encima del eco */
+.typebox { position: relative; isolation: isolate; border-radius: var(--r); background: var(--s1); }
 .typebox .ph { position: absolute; left: 17px; top: 18px; color: var(--mut); pointer-events: none; font-size: 17px; transition: opacity .15s; }
 .typebox:focus-within .ph, .typebox.has-text .ph { opacity: 0; }
 /* Eco de lo escrito: se ve el final de la línea; lo que no entra se corta por la izquierda */
 .echo {
-  position: absolute; inset: 1px 17px; display: flex; align-items: center;
-  overflow: hidden; pointer-events: none; font-size: 17px; color: var(--fg);
+  position: absolute; top: 1px; bottom: 1px; left: 17px; right: 17px; z-index: 2; display: flex; align-items: center;
+  overflow: hidden; pointer-events: none; font-size: 17px; color: var(--fg); -webkit-text-fill-color: var(--fg);
 }
 .echo.long { justify-content: flex-end; }
 .echo span { white-space: pre; flex: none; }
 .echo .caret { flex: none; width: 2px; height: 21px; margin-left: 1px; border-radius: 1px; background: var(--acc); opacity: 0; }
 .typebox:focus-within .echo .caret { animation: blink 1s steps(1) infinite; }
 @keyframes blink { 0%, 50% { opacity: 1; } 50.01%, 100% { opacity: 0; } }
-.typebox textarea#type { caret-color: transparent; color: transparent; }
+.typebox textarea#type { caret-color: transparent; color: transparent; -webkit-text-fill-color: transparent; }
 .typebox textarea {
+  position: relative; z-index: 1; -webkit-appearance: none; appearance: none;
   display: block; width: 100%; resize: none; font: inherit; font-size: 17px; padding: 16px; height: 58px;
-  border-radius: var(--r); background: var(--s1); color: var(--fg); border: 1px solid var(--line); outline: none;
+  border-radius: var(--r); background: transparent; color: var(--fg); border: 1px solid var(--line); outline: none;
   -webkit-user-select: text; user-select: text; caret-color: var(--acc);
 }
 .typebox textarea:focus { border-color: var(--acc); }

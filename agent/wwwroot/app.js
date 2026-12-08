@@ -518,6 +518,29 @@ function attachTyping(el) {
 }
 attachTyping($('#type'));
 
+// El teclado del iPhone no achica la página: la tapa. Se mide con visualViewport y se sube la
+// interfaz ese alto, para que el cuadro de escritura (y su eco) quede siempre a la vista.
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  let last = -1;
+  const lift = () => {
+    const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+    const open = kb > 80;
+    if ((open ? kb : 0) === last) return;
+    last = open ? kb : 0;
+    document.documentElement.style.setProperty('--kb', last + 'px');
+    document.body.classList.toggle('kb', open);
+    if (open) {
+      window.scrollTo(0, 0);
+      const el = document.activeElement;
+      if (el?.matches('#type')) requestAnimationFrame(() => el.closest('.typebox').scrollIntoView({ block: 'nearest' }));
+    }
+    if (S.tab === 'scr') requestAnimationFrame(fit);
+  };
+  vv.addEventListener('resize', lift);
+  vv.addEventListener('scroll', lift);
+}
+
 // Botones de teclas (con data-key / data-mods). data-repeat = mantener para repetir.
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-key]');
