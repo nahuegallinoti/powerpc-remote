@@ -20,7 +20,6 @@ const S = {
   preset: +store.get('preset', 1),
   haptics: store.get('haptics', '1') === '1',
   tab: 'pad',
-  pcPanel: 'apps',
 };
 
 // Token pasado por URL (#t=...) → se guarda y se limpia de la barra.
@@ -246,12 +245,10 @@ function paintScreenBtn(off) {
 // ---------------------------------------------------------------- pestañas
 
 const tabButtons = $$('[data-tab]');
-const pcButtons = $$('[data-pc]');
 let previousTab = 'pad';
 let controlsPoll = 0;
 
 tabButtons.forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
-pcButtons.forEach((b) => b.addEventListener('click', () => setPcPanel(b.dataset.pc)));
 
 function markCurrent(buttons, selected) {
   for (const button of buttons) {
@@ -261,47 +258,36 @@ function markCurrent(buttons, selected) {
 }
 
 /**
- * Teclado dentro de Pantalla: el mismo bloque de la pestaña Teclado se muestra junto a la pantalla
- * remota, así se usan todas las teclas sin dejar de verla.
+ * Mouse y teclado comparten pestaña: el teclado va debajo del trackpad y se puede ocultar para dejar
+ * todo el lugar al trackpad. En Pantalla, el mismo bloque se muestra junto a la pantalla remota.
  */
-function setScrKbd(open) { setInlineKbd(open ? 'scr' : null); }
-
-/** Lo mismo vale para Mouse: el teclado se abre debajo del trackpad. host: 'scr', 'pad' o null (cerrado). */
-function setInlineKbd(host) {
-  const panels = { scr: $('#scr-kbd-panel'), pad: $('#pad-kbd-panel') };
-  const now = Object.keys(panels).find((k) => !panels[k].hidden) ?? null;
-  if (host === now) return;
-  (host ? panels[host] : $('#t-kbd')).append($('#kbd-body'));
-  for (const k in panels) panels[k].hidden = k !== host;
-  $('#scr-kbd').classList.toggle('on', host === 'scr');
-  $('#pad-kbd').classList.toggle('on', host === 'pad');
-  tabButtons.find((b) => b.dataset.tab === 'kbd').classList.toggle('on', host === 'scr');
-  if (!host && document.activeElement?.matches('input, textarea')) document.activeElement.blur();
+let padKbd = store.get('padkbd', true);
+function placeKbd(inScr) {
+  const scr = $('#scr-kbd-panel'), pad = $('#pad-kbd-panel');
+  const body = $('#kbd-body'), target = inScr ? scr : pad;
+  if (body.parentElement !== target) target.append(body);
+  scr.hidden = !inScr;
+  pad.hidden = !padKbd;
+  $('#scr-kbd').classList.toggle('on', inScr);
+  $('#pad-kbd').classList.toggle('on', padKbd);
+  if (document.activeElement?.matches('input, textarea') && document.activeElement.closest('[hidden]')) document.activeElement.blur();
   requestAnimationFrame(fit);
 }
-$('#pad-kbd').onclick = () => { haptic(); setInlineKbd($('#pad-kbd-panel').hidden ? 'pad' : null); };
+function setScrKbd(open) { placeKbd(open); }
+$('#pad-kbd').onclick = () => { haptic(); padKbd = !padKbd; store.set('padkbd', padKbd); placeKbd(false); };
 
 function setTab(t) {
-  if (t === 'kbd' && S.tab === 'scr') { haptic(); return setScrKbd($('#scr-kbd-panel').hidden); }
-  if (t !== S.tab) setInlineKbd(null);
+  if (t !== S.tab) placeKbd(false);
   if (t === 'scr' && S.tab !== 'scr') previousTab = S.tab;
   S.tab = t;
   markCurrent(tabButtons, tabButtons.find((b) => b.dataset.tab === t));
   $$('.tab').forEach((el) => (el.hidden = el.id !== 't-' + t));
   document.body.classList.toggle('scr', t === 'scr');
   if (t === 'scr') { startStream(); requestAnimationFrame(fit); } else stopStream();
-  if (t === 'pc' && wsReady) loadInfo();
+  if ((t === 'apps' || t === 'power') && wsReady) loadInfo();
   pollActiveControls();
   keepAwake(t === 'scr');
   if (document.activeElement?.matches('input, textarea')) document.activeElement.blur();
-}
-
-function setPcPanel(panel) {
-  S.pcPanel = panel;
-  markCurrent(pcButtons, pcButtons.find((b) => b.dataset.pc === panel));
-  $$('.pc-panel').forEach((el) => (el.hidden = el.id !== 'pc-' + panel));
-  if (wsReady && panel === 'apps') loadInfo();
-  pollActiveControls();
 }
 
 function pollActiveControls() {
@@ -309,7 +295,7 @@ function pollActiveControls() {
   if (!wsReady) return;
   let refresh;
   if (S.tab === 'media') refresh = refreshMedia;
-  if (S.tab === 'pc' && S.pcPanel !== 'apps') refresh = refreshScreens;
+  if (S.tab === 'power') refresh = refreshScreens;
   if (refresh) {
     refresh();
     controlsPoll = setInterval(refresh, 3000);
@@ -565,11 +551,12 @@ $$('[data-repeat]').forEach((b) => {
 });
 
 // Cada toque pasa a la ventana siguiente; lo resuelve el agente, porque un Alt+Tab suelto solo va y vuelve
-$('#next-window').addEventListener('click', () => { haptic(); send({ t: 'win' }); });
-
-$('#move-window').addEventListener('click', () => {
+document.addEventListener('click', (e) => {
+  const act = e.target.closest('button[data-act]')?.dataset.act;
+  if (!act) return;
   haptic();
-  send({ t: 'k', k: 'right', m: ['win', 'shift'] });
+  if (act === 'next-window') send({ t: 'win' });
+  else if (act === 'move-window') send({ t: 'k', k: 'right', m: ['win', 'shift'] });
 });
 
 // ---------------------------------------------------------------- energía
@@ -598,7 +585,7 @@ $$('[data-power]').forEach((b) => b.addEventListener('click', async () => {
 /** Con 2 o más monitores, un botón por pantalla para apagarla o encenderla sola. */
 function paintScreens(list) {
   litScreens = list.filter((s) => !s.detached).length;
-  $('#move-window').hidden = litScreens < 2;
+  $('[data-act="move-window"]').hidden = litScreens < 2;
   paintScreenBtn(screenOff); // singular/plural según cuántas quedan con señal
   $('#screens-sec').hidden = list.length < 2;
   $('#screens').innerHTML = list.map((s) =>
@@ -888,7 +875,7 @@ $('#scr-back').onclick = () => {
   setTab(previousTab);
   tabButtons.find((b) => b.dataset.tab === previousTab).focus();
 };
-$('#scr-kbd').onclick = () => setTab('kbd');
+$('#scr-kbd').onclick = () => { haptic(); setScrKbd($('#scr-kbd-panel').hidden); };
 paintScrBar();
 
 /** Posición normalizada (0–1) dentro de la pantalla remota para un punto del iPhone. */
@@ -1207,6 +1194,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   navigator.serviceWorker.register('sw.js').catch(() => { /* sin modo offline */ });
 }
 
+placeKbd(false);
 setTab('pad');
 show(S.token ? 'main' : 'off');
 check();

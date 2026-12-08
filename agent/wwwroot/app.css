@@ -117,21 +117,13 @@ main { flex: 1; min-height: 0; position: relative; }
 .tabs button[aria-current] { color: var(--acc); background: var(--acc-soft); }
 .tabs button svg { width: 22px; height: 22px; }
 
-/* ---------- PC ---------- */
-#t-pc { overflow: hidden; gap: 12px; padding-bottom: 0; }
-.pc-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; background: var(--s1); border-radius: var(--r); }
-.pc-nav button {
-  display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px;
-  padding: 0 4px; border-radius: 12px; font-size: 13px; font-weight: 650; color: var(--mut);
-}
-.pc-nav button[aria-current] { color: var(--acc); background: var(--acc-soft); }
-.pc-nav svg { width: 17px; height: 17px; }
+/* ---------- Apps y Energía ---------- */
+#t-apps, #t-power { overflow: hidden; gap: 12px; padding-bottom: 0; }
 .pc-panel {
   flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto;
   margin: 0 -16px; padding: 0 16px 20px;
 }
 .pc-panel > * { flex-shrink: 0; }
-#pc-windows .tile { overflow-wrap: anywhere; }
 
 /* ---------- Mouse ---------- */
 .pad {
@@ -151,13 +143,14 @@ main { flex: 1; min-height: 0; position: relative; }
 .mbtns { display: grid; grid-template-columns: 1fr 52px 1fr; gap: 8px; margin-top: 8px; height: 64px; }
 .mbtns button { background: var(--s2); border-radius: 18px; font-weight: 600; font-size: 15px; color: var(--mut); touch-action: none; }
 .mbtns button.held { background: var(--s3); color: var(--fg); transform: scale(.97); }
-/* Mouse: botón de teclado y el teclado abierto debajo del trackpad */
+/* Mouse y teclado: el teclado va debajo del trackpad; el botón lo oculta o lo muestra */
 #t-pad .mbtns { grid-template-columns: 1fr 52px 1fr 52px; flex: none; }
 #t-pad .pad { min-height: 110px; }
 #pad-kbd { display: grid; place-items: center; }
 #pad-kbd svg { width: 22px; height: 22px; }
 #pad-kbd.on { background: var(--acc-soft); color: var(--acc); }
 #pad-kbd-panel { max-height: 56%; margin: 10px -16px -20px; }
+.chips button.danger { background: var(--red-soft); color: var(--red); }
 .pip { display: inline-block; width: 6px; height: 14px; border-radius: 3px; background: currentColor; }
 
 /* ---------- Teclado ---------- */
@@ -278,15 +271,14 @@ input[type=range] { accent-color: var(--acc); }
 .scr-msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--mut); font-size: 14px; pointer-events: none; }
 .scrbar { display: flex; gap: 4px; padding: 6px 8px; overflow-x: auto; scrollbar-width: none; justify-content: space-between; }
 .scrbar::-webkit-scrollbar { display: none; }
-/* En vertical el teclado se abre desde la barra de pestañas; en horizontal (sin barra), desde acá */
-#scr-back, #scr-kbd { display: none; }
+/* "Volver" solo hace falta en horizontal, donde no hay barra de pestañas */
+#scr-back { display: none; }
 .kbd-body { display: flex; flex-direction: column; }
 .kbd-body > * { flex-shrink: 0; }
 .kbd-panel {
   flex: none; max-height: 52%; overflow-y: auto; -webkit-overflow-scrolling: touch;
   padding: 10px 16px 14px; border-top: 1px solid var(--line); background: var(--bg);
 }
-.tabs button.on { color: var(--acc); }
 .tool {
   display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 54px; padding: 7px 6px;
   border-radius: 12px; color: var(--mut); font-size: 11px; font-weight: 550;
@@ -303,7 +295,7 @@ input[type=range] { accent-color: var(--acc); }
     padding: 4px calc(env(safe-area-inset-right) + 6px) 4px 6px; background: var(--bg);
   }
   body.scr .tool { flex-shrink: 0; min-height: 44px; padding-block: 4px; }
-  body.scr #scr-back, body.scr #scr-kbd { display: flex; }
+  body.scr #scr-back { display: flex; }
   body.scr .kbd-panel { width: min(340px, 46%); max-height: none; border-top: 0; border-left: 1px solid var(--line); }
   body.scr .stage { margin-left: env(safe-area-inset-left); }
 }

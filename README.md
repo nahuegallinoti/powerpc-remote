@@ -18,13 +18,11 @@ Pensado para uso personal en la red de tu casa: no se publica en la App Store y 
 
 | Pestaña | Funciones |
 |---|---|
-| **Mouse** | Trackpad: 1 dedo mueve, toque = clic, 2 dedos = scroll, toque con 2 = clic derecho, toque con 3 = clic medio, mantener = arrastrar. Botones Izq/medio/Der. |
-| **Teclado** | Escribe en vivo con el teclado del iPhone (acentos, ñ, emojis, dictado) y muestra en el iPhone la línea que vas escribiendo. Ctrl/Alt/Shift/Win (1 toque = una vez, 2 toques = fijo), flechas, F1–F12, atajos. **Portapapeles compartido**: pegar en la PC lo copiado en el iPhone y copiar al iPhone lo de la PC. |
+| **Control** | Mouse y teclado juntos. Trackpad: 1 dedo mueve, toque = clic, 2 dedos = scroll, toque con 2 = clic derecho, toque con 3 = clic medio, mantener = arrastrar. Botones Izq/medio/Der y un botón para ocultar el teclado y agrandar el trackpad. Teclado: escribe en vivo con el teclado del iPhone (acentos, ñ, emojis, dictado) y muestra en el iPhone la línea que vas escribiendo. Ctrl/Alt/Shift/Win (1 toque = una vez, 2 toques = fijo), flechas, F1–F12, atajos y acciones de ventanas. **Portapapeles compartido**: pegar en la PC lo copiado en el iPhone y copiar al iPhone lo de la PC. |
 | **Pantalla** | Ves la pantalla de la PC (≈15 fps por la red local) y la manejás tocando: toque = clic ahí, mantener = clic derecho, arrastrar = arrastrar, pellizcar = zoom. Modo trackpad, modo rueda, teclado, varios monitores, 3 calidades. En horizontal ocupa toda la pantalla. Mientras la mirás, el iPhone no se bloquea. |
-| **PC → Apps** | Abrir el navegador, el Explorador de archivos, Spotify (si está instalado), Configuración, YouTube y [las apps que agregues](#agregar-apps). Incluye trackpad y botones del mouse. |
+| **Apps** | Abrir el navegador, el Explorador de archivos, Spotify (si está instalado), Configuración, YouTube y [las apps que agregues](#agregar-apps). Incluye trackpad y botones del mouse. |
 | **Multimedia** | Reproducir/pausar, anterior/siguiente, volumen real de Windows y silencio. Elegir la **salida de sonido** (auriculares, parlantes, monitor…) como en la lista de Windows, encender o apagar el **Bluetooth** de la PC y **conectar o desconectar** los auriculares o parlantes Bluetooth ya emparejados. |
-| **PC → Ventanas** | Cambiar, maximizar, minimizar o cerrar ventanas, ver las tareas y mostrar el escritorio. Con dos o más pantallas activas, podés mover la ventana que tiene el foco al siguiente monitor. |
-| **PC → Energía** | Bloquear, suspender, hibernar, reiniciar y apagar. También permite apagar o encender las pantallas juntas o por separado, cambiar el **brillo, el contraste y el modo de color** de cada monitor y activar o desactivar su **HDR** (ver abajo) y consultar los datos de Wake-on-LAN. |
+| **Energía** | Bloquear, suspender, hibernar, reiniciar y apagar. También permite apagar o encender las pantallas juntas o por separado, cambiar el **brillo, el contraste y el modo de color** de cada monitor y activar o desactivar su **HDR** (ver abajo) y consultar los datos de Wake-on-LAN. |
 | **Encender** | Si la PC está apagada la app lo detecta y muestra un botón de encendido (ver [Encender](#encender-wake-on-lan)). |
 
 ## Stack y por qué
@@ -72,7 +70,7 @@ Opcional: `.\scripts\install.ps1 -DisableFastStartup` desactiva el *inicio rápi
 iOS **no permite** que una web, ni una app instalada por fuera de la App Store, envíe paquetes *broadcast* (Apple exige un permiso especial que solo da a apps publicadas). Por eso el encendido lo hace un **Atajo**, y el botón de PowerPC lo ejecuta:
 
 1. Instalá gratis [Wake Me Up – Wake-on-LAN](https://apps.apple.com/app/wake-me-up-wake-on-lan/id1465416032) (o cualquier app WOL con acciones para Atajos, p. ej. WakeCast o RemoteBoot WOL).
-2. Cargá tu PC con la **MAC** y el **broadcast** que muestra PowerPC en **PC → Energía**.
+2. Cargá tu PC con la **MAC** y el **broadcast** que muestra PowerPC en **Energía**.
 3. En **Atajos** creá un atajo llamado **`Encender PC`** con la acción “Wake” de esa app. (Se puede cambiar el nombre en Ajustes ⚙︎ de PowerPC.)
 
 Además, en la PC:
@@ -85,7 +83,7 @@ Además, en la PC:
 ### Agregar apps
 
 En la PC abrí `%APPDATA%\PowerPC\config.json` y agregá una lista `Apps` con el nombre del botón y lo que abre
-(la ruta de un `.exe` o de una carpeta, o una URI; en JSON cada `\` va doble). Aparecen en **PC → Apps** al volver a abrirla, sin reiniciar nada:
+(la ruta de un `.exe` o de una carpeta, o una URI; en JSON cada `\` va doble). Aparecen en **Apps** al volver a abrirla, sin reiniciar nada:
 
 ```json
 "Apps": [
@@ -110,7 +108,7 @@ Algunos televisores muestran "Sin señal" un rato en lugar de apagarse.
 
 ### Brillo y contraste
 
-En **PC → Energía → Imagen** hay un control de brillo y otro de contraste por cada pantalla encendida. Se cambian por DDC/CI,
+En **Energía → Imagen** hay un control de brillo y otro de contraste por cada pantalla encendida. Se cambian por DDC/CI,
 el mismo canal que usan los botones del monitor, así que tiene que estar habilitado en su menú (suele venir así).
 El monitor puede ignorar la orden según su modo de imagen: con **HDR activo** en Windows casi todos bloquean
 los dos ajustes, y muchos también en el **modo de color sRGB**. La app avisa de los dos casos y, si el monitor

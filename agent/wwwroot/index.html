@@ -89,8 +89,8 @@
     </header>
 
     <main>
-      <!-- Mouse -->
-      <div class="tab" id="t-pad" aria-label="Mouse">
+      <!-- Mouse y teclado -->
+      <div class="tab" id="t-pad" aria-label="Mouse y teclado">
         <div id="pad" class="pad" aria-label="Trackpad">
           <span class="pad-hint">1 dedo mueve · tocá para hacer clic<br>2 dedos: scroll · tocá con 2: clic derecho<br>mantené apretado para arrastrar</span>
         </div>
@@ -98,14 +98,10 @@
           <button data-mouse="left">Izquierdo</button>
           <button data-mouse="middle" class="narrow" aria-label="Botón del medio"><i class="pip"></i></button>
           <button data-mouse="right">Derecho</button>
-          <button id="pad-kbd" class="narrow" aria-label="Teclado" aria-controls="pad-kbd-panel"><svg><use href="#i-kbd"/></svg></button>
+          <button id="pad-kbd" class="narrow" aria-label="Mostrar u ocultar el teclado" aria-controls="pad-kbd-panel"><svg><use href="#i-kbd"/></svg></button>
         </div>
-        <div class="kbd-panel" id="pad-kbd-panel" aria-label="Teclado" hidden></div>
-      </div>
-
-      <!-- Teclado -->
-      <div class="tab" id="t-kbd" aria-label="Teclado" hidden>
         <!-- Todo el teclado va en un bloque: desde Pantalla se muestra ahí mismo, sin cambiar de pestaña -->
+        <div class="kbd-panel" id="pad-kbd-panel" aria-label="Teclado">
         <div class="kbd-body" id="kbd-body">
         <div class="typebox">
           <span class="ph">Tocá acá para escribir en la PC…</span>
@@ -143,6 +139,21 @@
           <button data-key="t" data-mods="ctrl">Nueva pestaña</button>
           <button data-key="w" data-mods="ctrl">Cerrar pestaña</button>
           <button data-key="s" data-mods="win,shift">Recorte</button>
+        </div>
+
+        <h2 class="sec">Ventanas</h2>
+        <div class="chips">
+          <button data-act="next-window">Cambiar de ventana</button>
+          <button data-key="tab" data-mods="win">Vista de tareas</button>
+          <button data-key="d" data-mods="win">Escritorio</button>
+          <button data-key="win">Menú Inicio</button>
+          <button data-key="up" data-mods="win">Maximizar</button>
+          <button data-key="down" data-mods="win">Minimizar</button>
+          <button data-act="move-window">Mover a otra pantalla</button>
+          <button data-key="f11">Pantalla completa</button>
+          <button data-key="esc" data-mods="ctrl,shift">Administrador de tareas</button>
+          <button data-key="f4" data-mods="alt" class="danger">Cerrar ventana</button>
+        </div>
         </div>
         </div>
       </div>
@@ -193,12 +204,7 @@
         </div>
       </div>
 
-      <div class="tab" id="t-pc" aria-label="PC" hidden>
-        <nav class="pc-nav" aria-label="Controles de la PC">
-          <button data-pc="apps" aria-controls="pc-apps" aria-current="true"><svg><use href="#i-grid"/></svg>Apps</button>
-          <button data-pc="windows" aria-controls="pc-windows"><svg><use href="#i-app"/></svg>Ventanas</button>
-          <button data-pc="power" aria-controls="pc-power"><svg><use href="#i-power"/></svg>Energía</button>
-        </nav>
+      <div class="tab" id="t-apps" aria-label="Apps" hidden>
         <section class="pc-panel" id="pc-apps" aria-label="Apps">
           <div class="grid2" id="apps"><p class="muted small span2">Cargando…</p></div>
           <div class="pad pad-mini" aria-label="Trackpad">
@@ -210,30 +216,10 @@
             <button data-mouse="right">Derecho</button>
           </div>
         </section>
-        <section class="pc-panel" id="pc-windows" aria-label="Ventanas" hidden>
-          <div class="grid2">
-            <button class="tile span2" id="move-window" hidden><svg><use href="#i-monitor"/></svg><span>Mover ventana a otra pantalla</span></button>
-            <button class="tile" id="next-window">Cambiar de ventana</button>
-            <button class="tile" data-key="tab" data-mods="win">Vista de tareas</button>
-            <button class="tile" data-key="d" data-mods="win">Escritorio</button>
-            <button class="tile" data-key="win">Menú Inicio</button>
-            <button class="tile" data-key="up" data-mods="win">Maximizar</button>
-            <button class="tile" data-key="down" data-mods="win">Minimizar</button>
-            <button class="tile" data-key="f11">Pantalla completa</button>
-            <button class="tile" data-key="esc" data-mods="ctrl,shift">Administrador de tareas</button>
-            <button class="tile danger" data-key="f4" data-mods="alt">Cerrar ventana</button>
-          </div>
-          <div class="pad pad-mini" aria-label="Trackpad">
-            <span class="pad-hint">1 dedo mueve · tocá para hacer clic<br>2 dedos: scroll · tocá con 2: clic derecho</span>
-          </div>
-          <div class="mbtns">
-            <button data-mouse="left">Izquierdo</button>
-            <button data-mouse="middle" class="narrow" aria-label="Botón del medio"><i class="pip"></i></button>
-            <button data-mouse="right">Derecho</button>
-          </div>
-        </section>
+      </div>
 
-        <section class="pc-panel" id="pc-power" aria-label="Energía" hidden>
+      <div class="tab" id="t-power" aria-label="Energía" hidden>
+        <section class="pc-panel" id="pc-power" aria-label="Energía">
           <div class="grid2">
             <button class="tile" data-power="lock"><svg><use href="#i-lock"/></svg><span>Bloquear</span></button>
             <button class="tile" data-power="monitor_off" id="screen-btn"><svg><use href="#i-moon"/></svg><span>Apagar pantallas</span></button>
@@ -256,11 +242,11 @@
     </main>
 
     <nav class="tabs" aria-label="Secciones">
-      <button data-tab="pad" aria-controls="t-pad" aria-current="true"><svg><use href="#i-pad"/></svg><span>Mouse</span></button>
-      <button data-tab="kbd" aria-controls="t-kbd"><svg><use href="#i-kbd"/></svg><span>Teclado</span></button>
+      <button data-tab="pad" aria-controls="t-pad" aria-current="true"><svg><use href="#i-pad"/></svg><span>Control</span></button>
       <button data-tab="scr" aria-controls="t-scr"><svg><use href="#i-monitor"/></svg><span>Pantalla</span></button>
       <button data-tab="media" aria-controls="t-media"><svg><use href="#i-music"/></svg><span>Multimedia</span></button>
-      <button data-tab="pc" aria-controls="t-pc"><svg><use href="#i-grid"/></svg><span>PC</span></button>
+      <button data-tab="apps" aria-controls="t-apps"><svg><use href="#i-grid"/></svg><span>Apps</span></button>
+      <button data-tab="power" aria-controls="t-power"><svg><use href="#i-power"/></svg><span>Energía</span></button>
     </nav>
   </section>
 
@@ -298,7 +284,7 @@
       <h2>Si no enciende</h2>
       <ol class="steps">
         <li>El botón ejecuta el atajo <b id="help-name">Encender PC</b> de la app <b>Atajos</b>: tiene que existir con ese nombre exacto.</li>
-        <li>Ese atajo usa una app de Wake-on-LAN (por ejemplo <b>Wake Me Up</b>) con la MAC y el broadcast que ves en <b>PC → Energía</b>.</li>
+        <li>Ese atajo usa una app de Wake-on-LAN (por ejemplo <b>Wake Me Up</b>) con la MAC y el broadcast que ves en <b>Energía</b>.</li>
         <li>El iPhone tiene que estar en el <b>Wi-Fi de tu casa</b>.</li>
         <li>Con la PC apagada, las luces del puerto de red tienen que seguir prendidas. Si no, revisá en la BIOS <b>ErP</b> (desactivado) y <b>Resume By PCI-E</b> (activado).</li>
       </ol>
