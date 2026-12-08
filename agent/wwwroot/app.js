@@ -20,6 +20,7 @@ const S = {
   preset: +store.get('preset', 1),
   haptics: store.get('haptics', '1') === '1',
   tab: 'pad',
+  pcPanel: 'apps',
 };
 
 // Token pasado por URL (#t=...) → se guarda y se limpia de la barra.
@@ -91,10 +92,12 @@ function connect() {
     wsReady = true; retry = 0; wakingSince = 0;
     $('#wake').classList.remove('waking');
     setDot('on'); show('main'); loadInfo();
+    pollActiveControls();
     if (S.tab === 'scr') startStream();
   };
   sock.onclose = () => {
     if (ws === sock) { ws = null; wsReady = false; }
+    pollActiveControls();
     setDot('');
     scheduleCheck(400);
   };
@@ -167,6 +170,7 @@ function unpair() {
   S.token = ''; store.del('token');
   stopStream();
   if (ws) { const s = ws; ws = null; wsReady = false; s.onclose = null; s.close(); }
+  pollActiveControls();
   scheduleCheck(0);
 }
 
@@ -199,19 +203,69 @@ function paintScreenBtn(off) {
 
 // ---------------------------------------------------------------- pestañas
 
-$$('.tabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+const tabButtons = $$('[data-tab]');
+const pcButtons = $$('[data-pc]');
+let previousTab = 'pad';
+let controlsPoll = 0;
+
+tabButtons.forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+pcButtons.forEach((b) => b.addEventListener('click', () => setPcPanel(b.dataset.pc)));
+
+function markCurrent(buttons, selected) {
+  for (const button of buttons) {
+    if (button === selected) button.setAttribute('aria-current', 'true');
+    else button.removeAttribute('aria-current');
+  }
+}
+
+/**
+ * Teclado dentro de Pantalla: el mismo bloque de la pestaña Teclado se muestra junto a la pantalla
+ * remota, así se usan todas las teclas sin dejar de verla.
+ */
+function setScrKbd(open) {
+  const panel = $('#scr-kbd-panel');
+  if (open === !panel.hidden) return;
+  (open ? panel : $('#t-kbd')).append($('#kbd-body'));
+  panel.hidden = !open;
+  $('#scr-kbd').classList.toggle('on', open);
+  tabButtons.find((b) => b.dataset.tab === 'kbd').classList.toggle('on', open);
+  if (!open && document.activeElement?.matches('input, textarea')) document.activeElement.blur();
+  requestAnimationFrame(fit);
+}
 
 function setTab(t) {
+  if (t === 'kbd' && S.tab === 'scr') { haptic(); return setScrKbd($('#scr-kbd-panel').hidden); }
+  if (t !== 'scr') setScrKbd(false);
+  if (t === 'scr' && S.tab !== 'scr') previousTab = S.tab;
   S.tab = t;
-  $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  markCurrent(tabButtons, tabButtons.find((b) => b.dataset.tab === t));
   $$('.tab').forEach((el) => (el.hidden = el.id !== 't-' + t));
   document.body.classList.toggle('scr', t === 'scr');
   if (t === 'scr') { startStream(); requestAnimationFrame(fit); } else stopStream();
-  clearInterval(volPoll);
-  if (t === 'ctl' && wsReady) { loadInfo(); volPoll = setInterval(() => { refreshVol(); refreshScreens(); }, 3000); }
-  if (t === 'app' && wsReady) loadInfo();
+  if (t === 'pc' && wsReady) loadInfo();
+  pollActiveControls();
   keepAwake(t === 'scr');
-  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  if (document.activeElement?.matches('input, textarea')) document.activeElement.blur();
+}
+
+function setPcPanel(panel) {
+  S.pcPanel = panel;
+  markCurrent(pcButtons, pcButtons.find((b) => b.dataset.pc === panel));
+  $$('.pc-panel').forEach((el) => (el.hidden = el.id !== 'pc-' + panel));
+  if (wsReady && panel === 'apps') loadInfo();
+  pollActiveControls();
+}
+
+function pollActiveControls() {
+  clearInterval(controlsPoll);
+  if (!wsReady) return;
+  let refresh;
+  if (S.tab === 'media') refresh = refreshVol;
+  if (S.tab === 'pc' && S.pcPanel !== 'apps') refresh = refreshScreens;
+  if (refresh) {
+    refresh();
+    controlsPoll = setInterval(refresh, 3000);
+  }
 }
 
 // ---------------------------------------------------------------- envío de movimiento (agrupado por frame)
@@ -320,7 +374,7 @@ function trackpad(el, hooks = {}) {
   window.addEventListener('mouseup', () => { if (md && md.moved < 4) click(); md = null; });
 }
 
-$$('.pad').forEach((el) => trackpad(el)); // pestañas Mouse y Apps
+$$('.pad').forEach((el) => trackpad(el));
 
 // Botones físicos del mouse (mantener = mantener apretado)
 $$('[data-mouse]').forEach((b) => {
@@ -421,7 +475,6 @@ function attachTyping(el) {
   });
 }
 attachTyping($('#type'));
-attachTyping($('#scr-type'));
 
 // Botones de teclas (con data-key / data-mods). data-repeat = mantener para repetir.
 document.addEventListener('click', (e) => {
@@ -438,6 +491,11 @@ $$('[data-repeat]').forEach((b) => {
     t1 = setTimeout(() => (t2 = setInterval(() => pressKey(b.dataset.key), 110)), 420);
   });
   b.addEventListener('pointerup', stop); b.addEventListener('pointercancel', stop); b.addEventListener('pointerleave', stop);
+});
+
+$('#move-window').addEventListener('click', () => {
+  haptic();
+  send({ t: 'k', k: 'right', m: ['win', 'shift'] });
 });
 
 // ---------------------------------------------------------------- energía
@@ -466,13 +524,76 @@ $$('[data-power]').forEach((b) => b.addEventListener('click', async () => {
 /** Con 2 o más monitores, un botón por pantalla para apagarla o encenderla sola. */
 function paintScreens(list) {
   litScreens = list.filter((s) => !s.detached).length;
+  $('#move-window').hidden = litScreens < 2;
   paintScreenBtn(screenOff); // singular/plural según cuántas quedan con señal
   $('#screens-sec').hidden = list.length < 2;
   $('#screens').innerHTML = list.map((s) =>
     `<button class="tile${s.off ? ' on' : ''}" data-screen="${esc(s.id)}" data-off="${s.off ? 1 : 0}">${icon(s.off ? 'sun' : 'moon')}` +
     `<span>${esc(s.name)}<small>${s.off ? 'Apagada' : 'Encendida'}</small></span></button>`,
   ).join('');
+  paintBrightness(list);
 }
+
+// ---------------------------------------------------------------- brillo y contraste
+
+// drag: se está arrastrando un control · busy: controles con un cambio viajando · next: último valor pendiente
+const bri = { drag: false, busy: new Set(), next: new Map(), html: '' };
+const PICTURE = [['brightness', 'sun', 'Brillo'], ['contrast', 'contrast', 'Contraste']];
+
+/** Controles de brillo y contraste por cada pantalla encendida que los informa (DDC/CI). */
+function paintBrightness(list) {
+  if (bri.drag || bri.busy.size) return; // no pisar el control mientras se usa
+  const rows = list.filter((s) => PICTURE.some(([f]) => s[f] != null));
+  $('#bri-sec').hidden = !rows.length;
+  const html = rows.map((s) =>
+    `<div class="bri-row"><span class="bri-name">${esc(s.name)}` +
+    (s.pictureLock ? `<small>${esc(s.pictureLock)}: el monitor suele bloquear estos ajustes</small>` : '') + '</span>' +
+    PICTURE.filter(([f]) => s[f] != null).map(([f, ic, label]) =>
+      `<label class="vol">${icon(ic)}<input type="range" min="0" max="100" step="1" value="${s[f]}" ` +
+      `data-bri="${esc(s.id)}" data-feature="${f}" aria-label="${label} de ${esc(s.name)}"><output>${s[f]}</output></label>`,
+    ).join('') + '</div>',
+  ).join('');
+  if (html === bri.html) return; // sin cambios: no se rearma (cada 3 s llega el estado)
+  bri.html = html;
+  $('#brightness').innerHTML = html;
+}
+
+/** Hablarle al monitor tarda ~150 ms: va un cambio por vez y, de los que quedan esperando, solo el último. */
+async function sendPicture(id, feature, value) {
+  const key = feature + ' ' + id;
+  bri.next.set(key, value);
+  if (bri.busy.has(key)) return;
+  bri.busy.add(key);
+  try {
+    while (bri.next.has(key)) {
+      const v = bri.next.get(key);
+      bri.next.delete(key);
+      await api(`/api/screens/${encodeURIComponent(id)}/${feature}/${v}`, 'POST');
+    }
+  } catch (err) {
+    bri.next.delete(key);
+    toast(err.message);
+  } finally {
+    bri.busy.delete(key);
+    bri.html = ''; // el próximo estado redibuja con el valor real del monitor
+    if (!bri.drag && !bri.busy.size) refreshScreens();
+  }
+}
+
+$('#brightness').addEventListener('input', (e) => {
+  const el = e.target.closest('[data-bri]');
+  if (!el) return;
+  bri.drag = true;
+  el.nextElementSibling.textContent = el.value;
+  sendPicture(el.dataset.bri, el.dataset.feature, +el.value);
+});
+$('#brightness').addEventListener('change', (e) => {
+  const el = e.target.closest('[data-bri]');
+  if (!el) return;
+  bri.drag = false;
+  haptic();
+  sendPicture(el.dataset.bri, el.dataset.feature, +el.value);
+});
 
 $('#screens').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-screen]');
@@ -491,7 +612,7 @@ $('#screens').addEventListener('click', async (e) => {
   }
 });
 
-/** Mientras Control está abierta: las pantallas se pueden prender desde la PC (mouse, teclado, Win+P). */
+/** Detecta cambios de pantallas hechos desde Windows (por ejemplo, con Win+P). */
 async function refreshScreens() {
   try {
     const r = await api('/api/screens');
@@ -621,7 +742,11 @@ $('#scr-q').onclick = () => {
   sws?.send(JSON.stringify(streamSettings())); haptic(); paintScrBar();
 };
 $('#scr-fit').onclick = () => { haptic(); fit(); };
-$('#scr-kbd').onclick = () => { $('#scr-type').focus(); };
+$('#scr-back').onclick = () => {
+  setTab(previousTab);
+  tabButtons.find((b) => b.dataset.tab === previousTab).focus();
+};
+$('#scr-kbd').onclick = () => setTab('kbd');
 paintScrBar();
 
 /** Posición normalizada (0–1) dentro de la pantalla remota para un punto del iPhone. */
@@ -731,7 +856,7 @@ function toRemote(x, y) {
 
 // ---------------------------------------------------------------- volumen
 
-let volPoll = 0, volDragging = false, volSendT = 0, volMuted = false;
+let volDragging = false, volSendT = 0, volMuted = false;
 const volEl = $('#vol');
 
 function paintVol(v) {

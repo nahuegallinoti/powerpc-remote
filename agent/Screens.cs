@@ -17,7 +17,14 @@ public static class Screens
 {
     /// <param name="Off">Apagada, sea sola (Detached) o porque se apagaron todas con "Apagar pantallas".</param>
     /// <param name="Detached">Apagada sola desde la app (sin señal).</param>
-    public sealed record Info(string Id, string Name, string Resolution, bool Primary, bool Off, bool Detached);
+    /// <param name="Brightness">Brillo de 0 a 100; null si está apagada o el monitor no lo informa (sin DDC/CI).</param>
+    /// <param name="Contrast">Contraste de 0 a 100; null en los mismos casos que el brillo.</param>
+    /// <param name="PictureLock">
+    /// Modo en el que el monitor suele bloquear brillo y contraste ("HDR activo", "Modo sRGB"), o null.
+    /// Es un aviso: la app deja probar igual, porque no todos los monitores los bloquean.
+    /// </param>
+    public sealed record Info(string Id, string Name, string Resolution, bool Primary, bool Off, bool Detached,
+        int? Brightness = null, int? Contrast = null, string? PictureLock = null);
 
     /// <summary>Lo necesario para volver a activar una pantalla apagada desde la app.</summary>
     /// <param name="ShiftX">Cuánto se corrió el resto del escritorio al apagarla (si era la principal).</param>
@@ -29,6 +36,8 @@ public static class Screens
     public static List<Info> List()
     {
         var allOff = Display.IsOff;
+        var gdi = new Dictionary<string, string>();
+        List<Info> ordered;
         lock (Gate)
         {
             var list = new List<(int X, Info Info)>();
@@ -37,26 +46,65 @@ public static class Screens
                 foreach (var p in cfg.Paths)
                 {
                     var id = Key(p);
+                    if (GdiName(p) is { Length: > 0 } device) gdi[id] = device;
                     OffScreens.Remove(id); // se volvió a activar por otro lado (Win+P, Configuración…)
                     var src = Mode(cfg.Modes, p.source.modeInfoIdx);
                     int x = 0, y = 0, w = 0, h = 0;
                     if (src is { } s) { w = (int)s.SourceWidth; h = (int)s.SourceHeight; x = s.SourceX; y = s.SourceY; }
-                    list.Add((x, new Info(id, FriendlyName(p), $"{w}×{h}", x == 0 && y == 0, allOff, false)));
+                    list.Add((x, new Info(id, FriendlyName(p), $"{w}×{h}", x == 0 && y == 0, allOff, false,
+                        PictureLock: HdrOn(p) ? LockHdr : null)));
                 }
             }
             foreach (var (id, s) in OffScreens)
                 list.Add((s.X, new Info(id, s.Name, s.Source is { } m ? $"{m.SourceWidth}×{m.SourceHeight}" : "", false, true, true)));
 
             // De izquierda a derecha, como están sobre el escritorio; los nombres repetidos se numeran.
-            var ordered = list.OrderBy(e => e.X).Select(e => e.Info).ToList();
+            ordered = list.OrderBy(e => e.X).Select(e => e.Info).ToList();
             for (var i = 0; i < ordered.Count; i++)
             {
                 var n = ordered[i].Name;
                 if (string.IsNullOrWhiteSpace(n) || ordered.Count(o => o.Name == n) > 1)
                     ordered[i] = ordered[i] with { Name = $"Pantalla {i + 1}" + (string.IsNullOrWhiteSpace(n) ? "" : $" · {n}") };
             }
-            return ordered;
         }
+
+        // Brillo y contraste se piden fuera del candado (hablarle al monitor tarda) y solo a las pantallas
+        // encendidas: un monitor en reposo no contesta, y la consulta podría despertarlo.
+        if (!allOff)
+            for (var i = 0; i < ordered.Count; i++)
+                if (gdi.TryGetValue(ordered[i].Id, out var device))
+                    ordered[i] = ordered[i] with
+                    {
+                        Brightness = Brightness.Get(ordered[i].Id, device, Brightness.VcpLuminance),
+                        Contrast = Brightness.Get(ordered[i].Id, device, Brightness.VcpContrast),
+                        PictureLock = ordered[i].PictureLock ?? (Brightness.IsSrgb(ordered[i].Id, device) ? LockSrgb : null),
+                    };
+        return ordered;
+    }
+
+    const string LockHdr = "HDR activo", LockSrgb = "Modo sRGB";
+
+    /// <summary>Cambia el brillo o el contraste de una pantalla (0–100). Devuelve un mensaje de error o null si salió bien.</summary>
+    /// <param name="code">Código VCP del ajuste (ver <see cref="Brightness.Code"/>).</param>
+    public static string? SetPicture(string id, byte code, int percent)
+    {
+        if (Display.IsOff) return "Las pantallas están apagadas";
+        string? device;
+        bool hdr;
+        lock (Gate)
+        {
+            if (Query(QDC_ONLY_ACTIVE_PATHS) is not { } cfg) return "No se pudo leer la configuración de pantallas";
+            var idx = Array.FindIndex(cfg.Paths, p => Key(p) == id);
+            if (idx < 0) return OffScreens.ContainsKey(id) ? "Esa pantalla está apagada" : "Esa pantalla ya no está conectada";
+            device = GdiName(cfg.Paths[idx]);
+            hdr = HdrOn(cfg.Paths[idx]);
+        }
+        if (string.IsNullOrEmpty(device)) return "No se encontró el monitor de esa pantalla";
+        if (Brightness.Set(id, device, code, percent) != null) return null;
+        if (hdr) return "El monitor no aplicó el cambio: con HDR activo lo bloquea";
+        return Brightness.IsSrgb(id, device)
+            ? "El monitor no aplicó el cambio: en modo sRGB lo bloquea"
+            : "El monitor no aplicó el cambio: puede estar bloqueado por su modo de imagen";
     }
 
     /// <summary>Apaga una pantalla. Devuelve un mensaje de error o null si salió bien.</summary>
@@ -227,13 +275,46 @@ public static class Screens
             ? "Integrada" : req.monitorFriendlyDeviceName.Trim();
     }
 
+    /// <summary>Nombre GDI de la salida (\\.\DISPLAY1…): es lo que une esta pantalla con su monitor físico para el brillo.</summary>
+    static string? GdiName(PathInfo p)
+    {
+        var req = new SourceDeviceName
+        {
+            header = new DeviceInfoHeader
+            {
+                type = DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME,
+                size = (uint)Marshal.SizeOf<SourceDeviceName>(),
+                adapterId = p.source.adapterId,
+                id = p.source.id,
+            },
+        };
+        return DisplayConfigGetDeviceInfo(ref req) == 0 ? req.viewGdiDeviceName : null;
+    }
+
+    /// <summary>true si Windows tiene HDR ("color avanzado") activo en esa pantalla.</summary>
+    static bool HdrOn(PathInfo p)
+    {
+        var req = new AdvancedColorInfo
+        {
+            header = new DeviceInfoHeader
+            {
+                type = DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
+                size = (uint)Marshal.SizeOf<AdvancedColorInfo>(),
+                adapterId = p.target.adapterId,
+                id = p.target.id,
+            },
+        };
+        return DisplayConfigGetDeviceInfo(ref req) == 0 && (req.value & ADVANCED_COLOR_ENABLED) != 0;
+    }
+
     // ------------------------------------------------------------------ Win32 (CCD API)
 
+    const uint DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO = 9, ADVANCED_COLOR_ENABLED = 0x2;
     const uint QDC_ONLY_ACTIVE_PATHS = 0x2;
     const uint SDC_TOPOLOGY_EXTEND = 0x4, SDC_USE_SUPPLIED_DISPLAY_CONFIG = 0x20,
         SDC_APPLY = 0x80, SDC_ALLOW_CHANGES = 0x400;
     const uint DISPLAYCONFIG_PATH_ACTIVE = 0x1, MODE_IDX_INVALID = 0xFFFFFFFF;
-    const uint DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME = 2;
+    const uint DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME = 1, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME = 2;
     const uint OUTPUT_INTERNAL = 0x80000000;
     const uint MODE_INFO_TYPE_SOURCE = 1;
     const int ERROR_INSUFFICIENT_BUFFER = 122;
@@ -298,5 +379,19 @@ public static class Screens
         [Out] ModeInfo[] modes, IntPtr topologyId);
     [DllImport("user32.dll")]
     static extern int SetDisplayConfig(uint numPaths, PathInfo[]? paths, uint numModes, ModeInfo[]? modes, uint flags);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct SourceDeviceName
+    {
+        public DeviceInfoHeader header;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string viewGdiDeviceName;
+    }
+
     [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref TargetDeviceName req);
+    [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref SourceDeviceName req);
+
+    /// <summary>DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO: en <c>value</c>, bit 0 = HDR soportado, bit 1 = HDR activo.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    struct AdvancedColorInfo { public DeviceInfoHeader header; public uint value, colorEncoding, bitsPerColorChannel; }
+
+    [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref AdvancedColorInfo req);
 }

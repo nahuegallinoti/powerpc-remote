@@ -108,8 +108,28 @@ main { flex: 1; min-height: 0; position: relative; }
   border-top: 1px solid var(--line); background: #0b0b0ee6;
   -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
 }
-.tabs button { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; color: var(--dim); font-size: 11px; font-weight: 550; transition: color .15s; }
-.tabs button.on { color: var(--acc); }
+.tabs button {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 48px;
+  padding: 5px 0; border-radius: 12px; color: var(--mut); font-size: 11px; font-weight: 550; transition: color .15s;
+}
+.tabs button[aria-current] { color: var(--acc); background: var(--acc-soft); }
+.tabs button svg { width: 22px; height: 22px; }
+
+/* ---------- PC ---------- */
+#t-pc { overflow: hidden; gap: 12px; padding-bottom: 0; }
+.pc-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; background: var(--s1); border-radius: var(--r); }
+.pc-nav button {
+  display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 44px;
+  padding: 0 4px; border-radius: 12px; font-size: 13px; font-weight: 650; color: var(--mut);
+}
+.pc-nav button[aria-current] { color: var(--acc); background: var(--acc-soft); }
+.pc-nav svg { width: 17px; height: 17px; }
+.pc-panel {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto;
+  margin: 0 -16px; padding: 0 16px 20px;
+}
+.pc-panel > * { flex-shrink: 0; }
+#pc-windows .tile { overflow-wrap: anywhere; }
 
 /* ---------- Mouse ---------- */
 .pad {
@@ -168,7 +188,6 @@ button.accent { background: var(--acc) !important; color: var(--acc-ink) !import
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chips button { background: var(--s1); border: 1px solid var(--line); padding: 10px 14px; border-radius: 999px; font-size: 14px; }
 .chips button:active { background: var(--s2); }
-.chips button.warn { color: #ff9a9a; }
 
 /* ---------- Tiles (energía, portapapeles) ---------- */
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -186,10 +205,9 @@ button.accent { background: var(--acc) !important; color: var(--acc-ink) !import
 .tile span { min-width: 0; }
 .tile.app svg { color: var(--acc); }
 .span2 { grid-column: span 2; }
-.apps-hint { margin: 12px 4px 0; }
 .pad-mini { flex: 1 0 200px; margin-top: 16px; }
 
-/* ---------- Control ---------- */
+/* ---------- Multimedia ---------- */
 .card { background: var(--s1); border: 1px solid var(--line); border-radius: 22px; padding: 18px 16px 14px; }
 .transport { display: flex; justify-content: center; align-items: center; gap: 22px; }
 .round { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--s2); }
@@ -201,7 +219,14 @@ button.accent { background: var(--acc) !important; color: var(--acc-ink) !import
 .vol .icon.muted { color: var(--red); }
 .vol output { width: 36px; text-align: right; color: var(--mut); font-variant-numeric: tabular-nums; font-size: 14px; }
 input[type=range] { accent-color: var(--acc); }
-#vol { flex: 1; height: 28px; }
+#vol { flex: 1; min-width: 0; height: 28px; }
+/* Brillo y contraste: un bloque por pantalla, con el nombre arriba de los controles */
+.bri { display: grid; gap: 16px; padding: 14px 16px; }
+.bri-name { display: block; font-size: 14px; font-weight: 550; }
+.bri-name small { display: block; font-size: 12px; font-weight: 400; color: var(--mut); margin-top: 2px; }
+.bri .vol { margin-top: 4px; gap: 12px; }
+.bri .vol svg { width: 20px; height: 20px; color: var(--mut); }
+.bri input[type=range] { flex: 1; min-width: 0; height: 28px; }
 #info { margin-top: 22px; text-align: center; line-height: 1.7; color: var(--dim); -webkit-user-select: text; user-select: text; }
 
 /* ---------- Pantalla ---------- */
@@ -211,22 +236,33 @@ input[type=range] { accent-color: var(--acc); }
 .scr-msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--mut); font-size: 14px; pointer-events: none; }
 .scrbar { display: flex; gap: 4px; padding: 6px 8px; overflow-x: auto; scrollbar-width: none; justify-content: space-between; }
 .scrbar::-webkit-scrollbar { display: none; }
+/* En vertical el teclado se abre desde la barra de pestañas; en horizontal (sin barra), desde acá */
+#scr-back, #scr-kbd { display: none; }
+.kbd-body { display: flex; flex-direction: column; }
+.kbd-body > * { flex-shrink: 0; }
+.kbd-panel {
+  flex: none; max-height: 52%; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: 10px 16px 14px; border-top: 1px solid var(--line); background: var(--bg);
+}
+.tabs button.on { color: var(--acc); }
 .tool {
   display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 54px; padding: 7px 6px;
   border-radius: 12px; color: var(--mut); font-size: 11px; font-weight: 550;
 }
 .tool svg { width: 21px; height: 21px; }
 .tool.on { background: var(--acc-soft); color: var(--acc); }
-.ghost-input { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; font-size: 16px; }
 
 /* Pantalla a lo ancho en horizontal */
 @media (orientation: landscape) {
   body.scr .top, body.scr .tabs { display: none; }
   body.scr #t-scr { position: fixed; inset: 0; flex-direction: row; }
   body.scr .scrbar {
-    flex-direction: column; overflow-y: auto; justify-content: center;
-    padding: 8px calc(env(safe-area-inset-right) + 6px) 8px 6px; background: var(--bg);
+    flex-direction: column; overflow-y: auto; justify-content: flex-start;
+    padding: 4px calc(env(safe-area-inset-right) + 6px) 4px 6px; background: var(--bg);
   }
+  body.scr .tool { flex-shrink: 0; min-height: 44px; padding-block: 4px; }
+  body.scr #scr-back, body.scr #scr-kbd { display: flex; }
+  body.scr .kbd-panel { width: min(340px, 46%); max-height: none; border-top: 0; border-left: 1px solid var(--line); }
   body.scr .stage { margin-left: env(safe-area-inset-left); }
 }
 

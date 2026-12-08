@@ -141,6 +141,19 @@ public sealed class Server(Config cfg, Certs certs)
                 : Results.Json(new { error, screenOff = Display.IsOff, screens = Screens.List() }, statusCode: 409);
         });
 
+        // Brillo o contraste de una pantalla (0–100). Responde solo el valor: la app lo llama muchas veces
+        // mientras se arrastra el control.
+        app.MapPost("/api/screens/{id}/{feature}/{value:int}", (HttpContext ctx, string id, string feature, int value) =>
+        {
+            if (!Authorized(ctx)) return Results.Unauthorized();
+            if (Brightness.Code(feature) is not { } code) return Results.NotFound();
+            if (value is < 0 or > 100) return Results.BadRequest();
+            var error = Screens.SetPicture(id, code, value);
+            return error == null
+                ? Results.Json(new { ok = true, value })
+                : Results.Json(new { error }, statusCode: 409);
+        });
+
         // Estado liviano de las pantallas, para refrescar la pestaña Control mientras está abierta
         app.MapGet("/api/screens", (HttpContext ctx) =>
             Authorized(ctx) ? Results.Json(new { screenOff = Display.IsOff, screens = Screens.List() }) : Results.Unauthorized());
