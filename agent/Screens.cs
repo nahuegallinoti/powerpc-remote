@@ -23,8 +23,12 @@ public static class Screens
     /// Modo en el que el monitor suele bloquear brillo y contraste ("HDR activo", "Modo sRGB"), o null.
     /// Es un aviso: la app deja probar igual, porque no todos los monitores los bloquean.
     /// </param>
+    /// <param name="Hdr">HDR de Windows en esa pantalla: activo o no; null si no lo soporta o está apagada sola.</param>
+    /// <param name="ColorMode">Código del modo de color activo en el monitor; null si no lo informa.</param>
+    /// <param name="ColorModes">Modos de color que acepta el monitor; null si no los declara o aún no se leyeron.</param>
     public sealed record Info(string Id, string Name, string Resolution, bool Primary, bool Off, bool Detached,
-        int? Brightness = null, int? Contrast = null, string? PictureLock = null);
+        int? Brightness = null, int? Contrast = null, string? PictureLock = null, bool? Hdr = null,
+        int? ColorMode = null, List<ColorPreset>? ColorModes = null);
 
     /// <summary>Lo necesario para volver a activar una pantalla apagada desde la app.</summary>
     /// <param name="ShiftX">Cuánto se corrió el resto del escritorio al apagarla (si era la principal).</param>
@@ -51,8 +55,9 @@ public static class Screens
                     var src = Mode(cfg.Modes, p.source.modeInfoIdx);
                     int x = 0, y = 0, w = 0, h = 0;
                     if (src is { } s) { w = (int)s.SourceWidth; h = (int)s.SourceHeight; x = s.SourceX; y = s.SourceY; }
+                    var hdr = HdrState(p);
                     list.Add((x, new Info(id, FriendlyName(p), $"{w}×{h}", x == 0 && y == 0, allOff, false,
-                        PictureLock: HdrOn(p) ? LockHdr : null)));
+                        PictureLock: hdr == true ? LockHdr : null, Hdr: hdr)));
                 }
             }
             foreach (var (id, s) in OffScreens)
@@ -78,7 +83,15 @@ public static class Screens
                         Brightness = Brightness.Get(ordered[i].Id, device, Brightness.VcpLuminance),
                         Contrast = Brightness.Get(ordered[i].Id, device, Brightness.VcpContrast),
                         PictureLock = ordered[i].PictureLock ?? (Brightness.IsSrgb(ordered[i].Id, device) ? LockSrgb : null),
+                        ColorMode = Brightness.CurrentPreset(ordered[i].Id, device),
                     };
+
+        // Aparte y al final: la primera vez dispara una lectura lenta en segundo plano que ocupa el bus
+        // DDC/CI, y no tiene que demorar los valores de las otras pantallas.
+        if (!allOff)
+            for (var i = 0; i < ordered.Count; i++)
+                if (gdi.TryGetValue(ordered[i].Id, out var device))
+                    ordered[i] = ordered[i] with { ColorModes = Brightness.Presets(ordered[i].Id, device) };
         return ordered;
     }
 
@@ -97,7 +110,7 @@ public static class Screens
             var idx = Array.FindIndex(cfg.Paths, p => Key(p) == id);
             if (idx < 0) return OffScreens.ContainsKey(id) ? "Esa pantalla está apagada" : "Esa pantalla ya no está conectada";
             device = GdiName(cfg.Paths[idx]);
-            hdr = HdrOn(cfg.Paths[idx]);
+            hdr = HdrState(cfg.Paths[idx]) == true;
         }
         if (string.IsNullOrEmpty(device)) return "No se encontró el monitor de esa pantalla";
         if (Brightness.Set(id, device, code, percent) != null) return null;
@@ -105,6 +118,79 @@ public static class Screens
         return Brightness.IsSrgb(id, device)
             ? "El monitor no aplicó el cambio: en modo sRGB lo bloquea"
             : "El monitor no aplicó el cambio: puede estar bloqueado por su modo de imagen";
+    }
+
+    /// <summary>
+    /// Cambia el modo de color del monitor (sRGB, una temperatura de color, un modo de usuario…).
+    /// Solo acepta los modos que el propio monitor declara. Devuelve un mensaje de error o null si salió bien.
+    /// </summary>
+    public static string? SetColorMode(string id, int code)
+    {
+        if (Display.IsOff) return "Las pantallas están apagadas";
+        string? device;
+        bool hdr;
+        lock (Gate)
+        {
+            if (Find(id, out var error) is not { } path) return error;
+            device = GdiName(path);
+            hdr = HdrState(path) == true;
+        }
+        if (string.IsNullOrEmpty(device)) return "No se encontró el monitor de esa pantalla";
+        if (Brightness.Presets(id, device)?.Any(p => p.Code == code) != true) return "Ese modo no está disponible en este monitor";
+        if (Brightness.SetPreset(id, device, code)) return null;
+        return hdr ? "El monitor no cambió de modo: con HDR activo lo bloquea" : "El monitor no cambió de modo";
+    }
+
+    /// <summary>
+    /// Activa o desactiva el HDR de Windows en una pantalla (como Configuración → Pantalla → "Usar HDR").
+    /// A diferencia de apagar una pantalla, este cambio sí queda guardado en Windows.
+    /// Devuelve un mensaje de error o null si salió bien.
+    /// </summary>
+    public static string? SetHdr(string id, bool on)
+    {
+        if (Display.IsOff) return "Las pantallas están apagadas";
+        lock (Gate)
+        {
+            if (Find(id, out var error) is not { } path) return error;
+            if (HdrState(path) is not { } now) return "Esa pantalla no soporta HDR";
+            if (now == on) return null;
+
+            // Windows 11 24H2 separó el HDR de la gestión automática de color; en versiones anteriores
+            // esa orden no existe y se usa la de "color avanzado", que ahí equivale a HDR.
+            var req = new SetColorState { header = TargetHeader(DISPLAYCONFIG_DEVICE_INFO_SET_HDR_STATE, Marshal.SizeOf<SetColorState>(), path), value = on ? 1u : 0u };
+            var r = DisplayConfigSetDeviceInfo(ref req);
+            if (r != 0)
+            {
+                req.header.type = DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE;
+                r = DisplayConfigSetDeviceInfo(ref req);
+            }
+            if (r != 0) return "Windows no aceptó cambiar el HDR";
+        }
+
+        // El monitor tarda uno o dos segundos en cambiar de modo (queda en negro mientras tanto).
+        var applied = false;
+        for (var attempt = 0; attempt < 12 && !applied; attempt++)
+        {
+            Thread.Sleep(250);
+            lock (Gate) applied = Find(id, out _) is { } p && HdrState(p) == on;
+        }
+        Thread.Sleep(HdrSettle);
+        Brightness.Forget(id); // en el otro modo el monitor tiene otro brillo y otro contraste
+        return applied ? null : on ? "Windows no activó el HDR en esa pantalla" : "Windows no desactivó el HDR en esa pantalla";
+    }
+
+    /// <summary>Espera tras cambiar el HDR, para que el monitor vuelva a contestar por DDC/CI.</summary>
+    const int HdrSettle = 1200;
+
+    /// <summary>Camino activo de esa pantalla, o null con el motivo. Llamar con el candado tomado.</summary>
+    static PathInfo? Find(string id, out string? error)
+    {
+        error = null;
+        if (Query(QDC_ONLY_ACTIVE_PATHS) is not { } cfg) { error = "No se pudo leer la configuración de pantallas"; return null; }
+        var idx = Array.FindIndex(cfg.Paths, p => Key(p) == id);
+        if (idx >= 0) return cfg.Paths[idx];
+        error = OffScreens.ContainsKey(id) ? "Esa pantalla está apagada" : "Esa pantalla ya no está conectada";
+        return null;
     }
 
     /// <summary>Apaga una pantalla. Devuelve un mensaje de error o null si salió bien.</summary>
@@ -291,25 +377,28 @@ public static class Screens
         return DisplayConfigGetDeviceInfo(ref req) == 0 ? req.viewGdiDeviceName : null;
     }
 
-    /// <summary>true si Windows tiene HDR ("color avanzado") activo en esa pantalla.</summary>
-    static bool HdrOn(PathInfo p)
+    /// <summary>HDR de Windows en esa pantalla: null si no lo soporta; si no, si está activo.</summary>
+    static bool? HdrState(PathInfo p)
     {
-        var req = new AdvancedColorInfo
-        {
-            header = new DeviceInfoHeader
-            {
-                type = DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO,
-                size = (uint)Marshal.SizeOf<AdvancedColorInfo>(),
-                adapterId = p.target.adapterId,
-                id = p.target.id,
-            },
-        };
-        return DisplayConfigGetDeviceInfo(ref req) == 0 && (req.value & ADVANCED_COLOR_ENABLED) != 0;
+        // Windows 11 24H2 en adelante: distingue el HDR de la gestión automática de color, que también
+        // cuenta como "color avanzado" y haría ver HDR donde no lo hay.
+        var v2 = new AdvancedColorInfo2 { header = TargetHeader(DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2, Marshal.SizeOf<AdvancedColorInfo2>(), p) };
+        if (DisplayConfigGetDeviceInfo(ref v2) == 0)
+            return (v2.value & HDR_SUPPORTED_2) != 0 ? v2.activeColorMode == COLOR_MODE_HDR : null;
+
+        var v1 = new AdvancedColorInfo { header = TargetHeader(DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO, Marshal.SizeOf<AdvancedColorInfo>(), p) };
+        if (DisplayConfigGetDeviceInfo(ref v1) != 0 || (v1.value & ADVANCED_COLOR_SUPPORTED) == 0) return null;
+        return (v1.value & ADVANCED_COLOR_ENABLED) != 0;
     }
+
+    static DeviceInfoHeader TargetHeader(uint type, int size, PathInfo p) =>
+        new() { type = type, size = (uint)size, adapterId = p.target.adapterId, id = p.target.id };
 
     // ------------------------------------------------------------------ Win32 (CCD API)
 
-    const uint DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO = 9, ADVANCED_COLOR_ENABLED = 0x2;
+    const uint DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO = 9, DISPLAYCONFIG_DEVICE_INFO_SET_ADVANCED_COLOR_STATE = 10,
+        DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO_2 = 15, DISPLAYCONFIG_DEVICE_INFO_SET_HDR_STATE = 16;
+    const uint ADVANCED_COLOR_SUPPORTED = 0x1, ADVANCED_COLOR_ENABLED = 0x2, HDR_SUPPORTED_2 = 0x10, COLOR_MODE_HDR = 2;
     const uint QDC_ONLY_ACTIVE_PATHS = 0x2;
     const uint SDC_TOPOLOGY_EXTEND = 0x4, SDC_USE_SUPPLIED_DISPLAY_CONFIG = 0x20,
         SDC_APPLY = 0x80, SDC_ALLOW_CHANGES = 0x400;
@@ -394,4 +483,18 @@ public static class Screens
     struct AdvancedColorInfo { public DeviceInfoHeader header; public uint value, colorEncoding, bitsPerColorChannel; }
 
     [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref AdvancedColorInfo req);
+
+    /// <summary>
+    /// DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO_2 (Windows 11 24H2+): en <c>value</c>, bit 4 = HDR soportado;
+    /// <c>activeColorMode</c>: 0 = SDR, 1 = gama amplia, 2 = HDR.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    struct AdvancedColorInfo2 { public DeviceInfoHeader header; public uint value, colorEncoding, bitsPerColorChannel, activeColorMode; }
+
+    /// <summary>DISPLAYCONFIG_SET_HDR_STATE y DISPLAYCONFIG_SET_ADVANCED_COLOR_STATE: mismo formato, bit 0 = activar.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    struct SetColorState { public DeviceInfoHeader header; public uint value; }
+
+    [DllImport("user32.dll")] static extern int DisplayConfigGetDeviceInfo(ref AdvancedColorInfo2 req);
+    [DllImport("user32.dll")] static extern int DisplayConfigSetDeviceInfo(ref SetColorState req);
 }

@@ -222,11 +222,33 @@ input[type=range] { accent-color: var(--acc); }
 #vol { flex: 1; min-width: 0; height: 28px; }
 /* Brillo y contraste: un bloque por pantalla, con el nombre arriba de los controles */
 .bri { display: grid; gap: 16px; padding: 14px 16px; }
-.bri-name { display: block; font-size: 14px; font-weight: 550; }
+.bri-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }
+.bri-name { display: block; min-width: 0; font-size: 14px; font-weight: 550; }
+/* Interruptor (HDR): la zona táctil es más alta que lo que se ve */
+.switch { display: flex; align-items: center; gap: 8px; flex: none; margin: -8px 0; padding: 8px 0 8px 8px; font-size: 13px; font-weight: 600; color: var(--mut); }
+.switch i { position: relative; width: 46px; height: 28px; border-radius: 14px; background: var(--s3); transition: background-color .15s; }
+.switch i::after {
+  content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--fg); transition: transform .18s var(--ease), background-color .15s;
+}
+.switch[aria-checked=true] { color: var(--acc); }
+.switch[aria-checked=true] i { background: var(--acc); }
+.switch[aria-checked=true] i::after { transform: translateX(18px); background: var(--acc-ink); }
+.switch:disabled { opacity: .55; }
 .bri-name small { display: block; font-size: 12px; font-weight: 400; color: var(--mut); margin-top: 2px; }
 .bri .vol { margin-top: 4px; gap: 12px; }
 .bri .vol svg { width: 20px; height: 20px; color: var(--mut); }
 .bri input[type=range] { flex: 1; min-width: 0; height: 28px; }
+/* Modo de color: lista nativa del teléfono. 16 px para que iOS no haga zoom al abrirla */
+.bri .mode { margin-top: 10px; }
+.bri select {
+  flex: 1; min-width: 0; height: 44px; padding: 0 36px 0 14px; font: inherit; font-size: 16px; color: var(--fg);
+  border: 1px solid var(--line); border-radius: 12px; outline: none; -webkit-appearance: none; appearance: none;
+  background: var(--s2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e8e99' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 18px;
+  text-overflow: ellipsis;
+}
+.bri select:focus-visible { border-color: var(--acc); }
+.bri select:disabled { opacity: .55; }
 #info { margin-top: 22px; text-align: center; line-height: 1.7; color: var(--dim); -webkit-user-select: text; user-select: text; }
 
 /* ---------- Pantalla ---------- */

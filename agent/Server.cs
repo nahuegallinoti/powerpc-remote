@@ -134,6 +134,8 @@ public sealed class Server(Config cfg, Certs certs)
             {
                 "off" => Screens.TurnOff(id),
                 "on" => Screens.TurnOn(id),
+                "hdr_on" => Screens.SetHdr(id, true),
+                "hdr_off" => Screens.SetHdr(id, false),
                 _ => "Acción desconocida",
             };
             return error == null
@@ -142,10 +144,18 @@ public sealed class Server(Config cfg, Certs certs)
         });
 
         // Brillo o contraste de una pantalla (0–100). Responde solo el valor: la app lo llama muchas veces
-        // mientras se arrastra el control.
+        // mientras se arrastra el control. Con "colormode", el valor es el código del modo de color.
         app.MapPost("/api/screens/{id}/{feature}/{value:int}", (HttpContext ctx, string id, string feature, int value) =>
         {
             if (!Authorized(ctx)) return Results.Unauthorized();
+            if (feature == "colormode")
+            {
+                // Cambiar de modo cambia también brillo, contraste y bloqueos: se devuelve todo el estado
+                var modeError = Screens.SetColorMode(id, value);
+                return modeError == null
+                    ? Results.Json(new { ok = true, screenOff = Display.IsOff, screens = Screens.List() })
+                    : Results.Json(new { error = modeError, screenOff = Display.IsOff, screens = Screens.List() }, statusCode: 409);
+            }
             if (Brightness.Code(feature) is not { } code) return Results.NotFound();
             if (value is < 0 or > 100) return Results.BadRequest();
             var error = Screens.SetPicture(id, code, value);

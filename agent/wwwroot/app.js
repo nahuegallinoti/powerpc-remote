@@ -536,22 +536,42 @@ function paintScreens(list) {
 
 // ---------------------------------------------------------------- brillo y contraste
 
-// drag: se está arrastrando un control · busy: controles con un cambio viajando · next: último valor pendiente
-const bri = { drag: false, busy: new Set(), next: new Map(), html: '' };
+// drag: se está arrastrando un control · picking: hay una lista de modos abierta
+// busy: controles con un cambio viajando · next: último valor pendiente
+const bri = { drag: false, picking: false, busy: new Set(), next: new Map(), html: '' };
 const PICTURE = [['brightness', 'sun', 'Brillo'], ['contrast', 'contrast', 'Contraste']];
 
-/** Controles de brillo y contraste por cada pantalla encendida que los informa (DDC/CI). */
+/** Lista de modos de color del monitor. Si el modo activo no está entre los declarados, se agrega para poder mostrarlo. */
+function modeSelect(s) {
+  if (!s.colorModes?.length) return '';
+  const modes = s.colorMode == null || s.colorModes.some((m) => m.code === s.colorMode)
+    ? s.colorModes
+    : [{ code: s.colorMode, name: 'Modo actual' }, ...s.colorModes];
+  return `<label class="vol mode">${icon('drop')}<select data-mode="${esc(s.id)}" aria-label="Modo de color de ${esc(s.name)}">` +
+    (s.colorMode == null ? '<option value="" selected disabled>Modo de color</option>' : '') +
+    modes.map((m) => `<option value="${m.code}"${m.code === s.colorMode ? ' selected' : ''}>${esc(m.name)}</option>`).join('') +
+    '</select></label>';
+}
+
+/**
+ * Imagen de cada pantalla encendida: brillo, contraste y modo de color si el monitor los informa (DDC/CI),
+ * y el interruptor de HDR si lo soporta.
+ */
 function paintBrightness(list) {
-  if (bri.drag || bri.busy.size) return; // no pisar el control mientras se usa
-  const rows = list.filter((s) => PICTURE.some(([f]) => s[f] != null));
+  if (bri.drag || bri.picking || bri.busy.size) return; // no pisar el control mientras se usa
+  const hasSliders = (s) => PICTURE.some(([f]) => s[f] != null);
+  const rows = list.filter((s) => !s.off && (hasSliders(s) || s.hdr != null || s.colorModes?.length));
   $('#bri-sec').hidden = !rows.length;
   const html = rows.map((s) =>
-    `<div class="bri-row"><span class="bri-name">${esc(s.name)}` +
-    (s.pictureLock ? `<small>${esc(s.pictureLock)}: el monitor suele bloquear estos ajustes</small>` : '') + '</span>' +
+    `<div class="bri-row"><div class="bri-head"><span class="bri-name">${esc(s.name)}` +
+    (s.pictureLock && hasSliders(s) ? `<small>${esc(s.pictureLock)}: el monitor suele bloquear brillo y contraste</small>` : '') + '</span>' +
+    (s.hdr != null
+      ? `<button class="switch" role="switch" aria-checked="${s.hdr}" data-hdr="${esc(s.id)}" aria-label="HDR de ${esc(s.name)}"><span>HDR</span><i></i></button>`
+      : '') + '</div>' +
     PICTURE.filter(([f]) => s[f] != null).map(([f, ic, label]) =>
       `<label class="vol">${icon(ic)}<input type="range" min="0" max="100" step="1" value="${s[f]}" ` +
       `data-bri="${esc(s.id)}" data-feature="${f}" aria-label="${label} de ${esc(s.name)}"><output>${s[f]}</output></label>`,
-    ).join('') + '</div>',
+    ).join('') + modeSelect(s) + '</div>',
   ).join('');
   if (html === bri.html) return; // sin cambios: no se rearma (cada 3 s llega el estado)
   bri.html = html;
@@ -579,6 +599,54 @@ async function sendPicture(id, feature, value) {
     if (!bri.drag && !bri.busy.size) refreshScreens();
   }
 }
+
+/** HDR: el monitor queda en negro uno o dos segundos mientras cambia de modo. */
+$('#brightness').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-hdr]');
+  if (!b || b.disabled) return;
+  haptic();
+  const on = b.getAttribute('aria-checked') !== 'true';
+  const key = 'hdr ' + b.dataset.hdr;
+  b.disabled = true;
+  b.setAttribute('aria-checked', on);
+  bri.busy.add(key); // que el refresco de cada 3 s no redibuje a mitad del cambio
+  let screens;
+  try {
+    screens = (await api(`/api/screens/${encodeURIComponent(b.dataset.hdr)}/hdr_${on ? 'on' : 'off'}`, 'POST')).screens;
+    toast(on ? 'HDR activado' : 'HDR desactivado');
+  } catch (err) {
+    screens = err.data?.screens;
+    toast(err.message);
+  }
+  bri.busy.delete(key);
+  bri.html = '';
+  if (screens) paintScreens(screens); else refreshScreens();
+});
+
+/** Modo de color: el monitor tarda uno o dos segundos en cambiar, y con el modo cambian brillo y contraste. */
+$('#brightness').addEventListener('focusin', (e) => { if (e.target.matches('[data-mode]')) bri.picking = true; });
+$('#brightness').addEventListener('focusout', (e) => { if (e.target.matches('[data-mode]')) bri.picking = false; });
+$('#brightness').addEventListener('change', async (e) => {
+  const el = e.target.closest('[data-mode]');
+  if (!el || el.value === '') return;
+  haptic();
+  const key = 'mode ' + el.dataset.mode;
+  const name = el.selectedOptions[0]?.textContent;
+  bri.picking = false;
+  bri.busy.add(key);
+  el.disabled = true;
+  let screens;
+  try {
+    screens = (await api(`/api/screens/${encodeURIComponent(el.dataset.mode)}/colormode/${el.value}`, 'POST')).screens;
+    toast('Modo: ' + name);
+  } catch (err) {
+    screens = err.data?.screens;
+    toast(err.message);
+  }
+  bri.busy.delete(key);
+  bri.html = '';
+  if (screens) paintScreens(screens); else refreshScreens();
+});
 
 $('#brightness').addEventListener('input', (e) => {
   const el = e.target.closest('[data-bri]');

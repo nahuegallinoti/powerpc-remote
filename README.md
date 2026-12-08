@@ -24,7 +24,7 @@ Pensado para uso personal en la red de tu casa: no se publica en la App Store y 
 | **PC → Apps** | Abrir el navegador, el Explorador de archivos, Spotify (si está instalado), Configuración, YouTube y [las apps que agregues](#agregar-apps). Incluye trackpad y botones del mouse. |
 | **Multimedia** | Reproducir/pausar, anterior/siguiente, volumen real de Windows y silencio. |
 | **PC → Ventanas** | Cambiar, maximizar, minimizar o cerrar ventanas, ver las tareas y mostrar el escritorio. Con dos o más pantallas activas, podés mover la ventana que tiene el foco al siguiente monitor. |
-| **PC → Energía** | Bloquear, suspender, hibernar, reiniciar y apagar. También permite apagar o encender las pantallas juntas o por separado, cambiar el **brillo y el contraste** de cada monitor (ver abajo) y consultar los datos de Wake-on-LAN. |
+| **PC → Energía** | Bloquear, suspender, hibernar, reiniciar y apagar. También permite apagar o encender las pantallas juntas o por separado, cambiar el **brillo, el contraste y el modo de color** de cada monitor y activar o desactivar su **HDR** (ver abajo) y consultar los datos de Wake-on-LAN. |
 | **Encender** | Si la PC está apagada la app lo detecta y muestra un botón de encendido (ver [Encender](#encender-wake-on-lan)). |
 
 ## Stack y por qué
@@ -110,12 +110,22 @@ Algunos televisores muestran "Sin señal" un rato en lugar de apagarse.
 
 ### Brillo y contraste
 
-En **PC → Energía** hay un control de brillo y otro de contraste por cada pantalla encendida. Se cambian por DDC/CI,
+En **PC → Energía → Imagen** hay un control de brillo y otro de contraste por cada pantalla encendida. Se cambian por DDC/CI,
 el mismo canal que usan los botones del monitor, así que tiene que estar habilitado en su menú (suele venir así).
 El monitor puede ignorar la orden según su modo de imagen: con **HDR activo** en Windows casi todos bloquean
 los dos ajustes, y muchos también en el **modo de color sRGB**. La app avisa de los dos casos y, si el monitor
-no aplica el cambio, el control vuelve al valor real. Para destrabarlo: apagá HDR en *Configuración → Pantalla*
-o elegí otro modo de color en el menú del monitor.
+no aplica el cambio, el control vuelve al valor real. Para destrabarlo: apagá el HDR con el interruptor de esa
+pantalla o elegí otro modo de color en el menú del monitor.
+
+Debajo hay una lista con los **modos de color** que el propio monitor declara: sRGB, temperaturas de color
+(5000 K, 6500 K, 9300 K…) y modos de usuario. Los que no son estándar aparecen como "Modo 0E (propio del monitor)",
+porque cada fabricante les da su significado. Cada modo guarda su brillo y su contraste, así que los controles
+pueden cambiar al elegir otro. La lista aparece unos segundos después de abrir la app por primera vez.
+
+Las pantallas que soportan HDR tienen además un interruptor **HDR**, igual al de *Configuración → Pantalla → Usar HDR*.
+Al cambiarlo el monitor queda en negro uno o dos segundos, y sus controles de brillo y contraste tardan unos
+segundos más en actualizarse (en HDR y en SDR el monitor guarda valores distintos). A diferencia de apagar una
+pantalla, este cambio sí queda guardado en Windows.
 Las pantallas integradas de notebook no usan DDC/CI y no muestran estos controles.
 
 ## Seguridad
@@ -148,8 +158,8 @@ agent/                 Agente de Windows (.NET 10)
   Power.cs             Bloquear, suspender, apagar, reiniciar
   Apps.cs              Abrir programas (navegador, Explorador, Spotify, apps propias) sin elevar
   Display.cs           Apagar/encender pantalla (filtra micro-movimientos del mouse)
-  Screens.cs           Apagar/encender cada monitor por separado (CCD API, sin guardar en Windows)
-  Brightness.cs        Brillo y contraste de cada monitor (DDC/CI, códigos VCP 0x10 y 0x12)
+  Screens.cs           Apagar/encender cada monitor por separado (CCD API, sin guardar en Windows) y HDR
+  Brightness.cs        Brillo, contraste y modo de color de cada monitor (DDC/CI, códigos VCP 0x10, 0x12 y 0x14)
   Audio.cs             Volumen de Windows (Core Audio) y portapapeles
   Certs.cs             CA local y certificado del servidor (se renueva si cambia la IP)
   Config.cs            Token, PIN, puertos (%APPDATA%\PowerPC\config.json)
