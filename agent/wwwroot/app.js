@@ -558,6 +558,9 @@ $$('[data-repeat]').forEach((b) => {
   b.addEventListener('pointerup', stop); b.addEventListener('pointercancel', stop); b.addEventListener('pointerleave', stop);
 });
 
+// Cada toque pasa a la ventana siguiente; lo resuelve el agente, porque un Alt+Tab suelto solo va y vuelve
+$('#next-window').addEventListener('click', () => { haptic(); send({ t: 'win' }); });
+
 $('#move-window').addEventListener('click', () => {
   haptic();
   send({ t: 'k', k: 'right', m: ['win', 'shift'] });

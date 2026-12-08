@@ -360,6 +360,7 @@ public sealed class Server(Config cfg, Certs certs)
             case "b": Input.Button(S(m, "b"), S(m, "a")); break;
             case "s": Input.Scroll(I(m, "dx"), I(m, "dy")); break;
             case "x": Input.Text(S(m, "s")); break;
+            case "win": WindowSwitch.Next(S(m, "d") == "back"); break;
             case "vol": Audio.Set(I(m, "v"), null); break;
             case "mute": Audio.Set(null, m.TryGetProperty("m", out var mu) && mu.ValueKind == JsonValueKind.True); break;
             case "k":
