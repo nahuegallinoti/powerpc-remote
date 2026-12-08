@@ -151,6 +151,13 @@ main { flex: 1; min-height: 0; position: relative; }
 .mbtns { display: grid; grid-template-columns: 1fr 52px 1fr; gap: 8px; margin-top: 8px; height: 64px; }
 .mbtns button { background: var(--s2); border-radius: 18px; font-weight: 600; font-size: 15px; color: var(--mut); touch-action: none; }
 .mbtns button.held { background: var(--s3); color: var(--fg); transform: scale(.97); }
+/* Mouse: botón de teclado y el teclado abierto debajo del trackpad */
+#t-pad .mbtns { grid-template-columns: 1fr 52px 1fr 52px; flex: none; }
+#t-pad .pad { min-height: 110px; }
+#pad-kbd { display: grid; place-items: center; }
+#pad-kbd svg { width: 22px; height: 22px; }
+#pad-kbd.on { background: var(--acc-soft); color: var(--acc); }
+#pad-kbd-panel { max-height: 56%; margin: 10px -16px -20px; }
 .pip { display: inline-block; width: 6px; height: 14px; border-radius: 3px; background: currentColor; }
 
 /* ---------- Teclado ---------- */

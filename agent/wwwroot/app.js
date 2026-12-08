@@ -264,20 +264,26 @@ function markCurrent(buttons, selected) {
  * Teclado dentro de Pantalla: el mismo bloque de la pestaña Teclado se muestra junto a la pantalla
  * remota, así se usan todas las teclas sin dejar de verla.
  */
-function setScrKbd(open) {
-  const panel = $('#scr-kbd-panel');
-  if (open === !panel.hidden) return;
-  (open ? panel : $('#t-kbd')).append($('#kbd-body'));
-  panel.hidden = !open;
-  $('#scr-kbd').classList.toggle('on', open);
-  tabButtons.find((b) => b.dataset.tab === 'kbd').classList.toggle('on', open);
-  if (!open && document.activeElement?.matches('input, textarea')) document.activeElement.blur();
+function setScrKbd(open) { setInlineKbd(open ? 'scr' : null); }
+
+/** Lo mismo vale para Mouse: el teclado se abre debajo del trackpad. host: 'scr', 'pad' o null (cerrado). */
+function setInlineKbd(host) {
+  const panels = { scr: $('#scr-kbd-panel'), pad: $('#pad-kbd-panel') };
+  const now = Object.keys(panels).find((k) => !panels[k].hidden) ?? null;
+  if (host === now) return;
+  (host ? panels[host] : $('#t-kbd')).append($('#kbd-body'));
+  for (const k in panels) panels[k].hidden = k !== host;
+  $('#scr-kbd').classList.toggle('on', host === 'scr');
+  $('#pad-kbd').classList.toggle('on', host === 'pad');
+  tabButtons.find((b) => b.dataset.tab === 'kbd').classList.toggle('on', host === 'scr');
+  if (!host && document.activeElement?.matches('input, textarea')) document.activeElement.blur();
   requestAnimationFrame(fit);
 }
+$('#pad-kbd').onclick = () => { haptic(); setInlineKbd($('#pad-kbd-panel').hidden ? 'pad' : null); };
 
 function setTab(t) {
   if (t === 'kbd' && S.tab === 'scr') { haptic(); return setScrKbd($('#scr-kbd-panel').hidden); }
-  if (t !== 'scr') setScrKbd(false);
+  if (t !== S.tab) setInlineKbd(null);
   if (t === 'scr' && S.tab !== 'scr') previousTab = S.tab;
   S.tab = t;
   markCurrent(tabButtons, tabButtons.find((b) => b.dataset.tab === t));
