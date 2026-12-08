@@ -140,6 +140,7 @@ public sealed class Server(Config cfg, Certs certs)
                 monitors = ScreenCapture.Monitors(),
                 screenOff = Display.IsOff,
                 volume = Audio.Get(),
+                outputs = Audio.Outputs(),
                 apps = Apps.List(cfg),
                 screens = Screens.List(),
             });
@@ -203,6 +204,39 @@ public sealed class Server(Config cfg, Certs certs)
 
         app.MapGet("/api/volume", (HttpContext ctx) =>
             Authorized(ctx) ? Results.Json(Audio.Get()) : Results.Unauthorized());
+
+        // Estado de la pestaña Multimedia: volumen, salidas de sonido y Bluetooth
+        app.MapGet("/api/media", async (HttpContext ctx) =>
+            Authorized(ctx)
+                ? Results.Json(new { volume = Audio.Get(), outputs = Audio.Outputs(), bluetooth = await Bluetooth.Get() })
+                : Results.Unauthorized());
+
+        // El id de una salida trae llaves y puntos: va en el cuerpo, no en la ruta
+        app.MapPost("/api/audio/output", async (HttpContext ctx) =>
+        {
+            if (!Authorized(ctx)) return Results.Unauthorized();
+            var id = "";
+            try
+            {
+                var body = await JsonSerializer.DeserializeAsync<JsonElement>(ctx.Request.Body);
+                id = S(body, "id");
+            }
+            catch (Exception e) when (e is JsonException or InvalidOperationException) { /* se rechaza abajo */ }
+            var error = Audio.SetOutput(id);
+            return error == null
+                ? Results.Json(new { ok = true, volume = Audio.Get(), outputs = Audio.Outputs() })
+                : Results.Json(new { error, volume = Audio.Get(), outputs = Audio.Outputs() }, statusCode: 409);
+        });
+
+        app.MapPost("/api/bluetooth/{state}", async (HttpContext ctx, string state) =>
+        {
+            if (!Authorized(ctx)) return Results.Unauthorized();
+            if (state is not ("on" or "off")) return Results.NotFound();
+            var error = await Bluetooth.Set(state == "on");
+            return error == null
+                ? Results.Json(new { ok = true, bluetooth = await Bluetooth.Get() })
+                : Results.Json(new { error, bluetooth = await Bluetooth.Get() }, statusCode: 409);
+        });
 
         app.MapGet("/api/clipboard", async (HttpContext ctx) =>
             Authorized(ctx) ? Results.Json(new { text = await ClipboardBridge.GetText() }) : Results.Unauthorized());

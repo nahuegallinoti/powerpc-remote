@@ -31,6 +31,10 @@
     <symbol id="i-mute" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="m22 9-6 6M16 9l6 6"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
     <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.5 13.5A8.5 8.5 0 1 1 10.5 3.5a6.5 6.5 0 0 0 10 10z"/></symbol>
+    <symbol id="i-headphones" viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="2.5" y="14" width="4.5" height="7" rx="1.5"/><rect x="17" y="14" width="4.5" height="7" rx="1.5"/></symbol>
+    <symbol id="i-digital" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="8" cy="12" r="1.5"/><path d="M13 12h5"/></symbol>
+    <symbol id="i-bt" viewBox="0 0 24 24"><path d="m7 7 10 10-5 4V3l5 4L7 17"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3s6 6.3 6 10.6a6 6 0 0 1-12 0C6 9.3 12 3 12 3z"/></symbol>
     <symbol id="i-contrast" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></symbol>
     <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
@@ -171,6 +175,17 @@
             <button id="mute" class="icon" aria-label="Silenciar"><svg><use href="#i-vol"/></svg></button>
             <input type="range" id="vol" min="0" max="100" step="1" value="50" aria-label="Volumen">
             <output id="vol-v">–</output>
+          </div>
+        </div>
+        <div id="out-sec" hidden>
+          <h2 class="sec">Salida de sonido</h2>
+          <div class="outs" id="outputs"></div>
+        </div>
+        <div id="bt-sec" hidden>
+          <h2 class="sec">Conexiones</h2>
+          <div class="tile bt-row">
+            <svg><use href="#i-bt"/></svg><span>Bluetooth<small id="bt-state"></small></span>
+            <button class="switch" id="bt" role="switch" aria-checked="false" aria-label="Bluetooth de la PC"><i></i></button>
           </div>
         </div>
       </div>

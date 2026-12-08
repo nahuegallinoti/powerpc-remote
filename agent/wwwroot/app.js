@@ -226,6 +226,7 @@ async function loadInfo() {
     monitors = i.monitors;
     paintScreenBtn(i.screenOff);
     if (i.volume) paintVol(i.volume);
+    if (i.outputs) paintOutputs(i.outputs);
     if (i.apps) paintApps(i.apps);
     if (i.screens) paintScreens(i.screens);
   } catch { /* sin info */ }
@@ -301,7 +302,7 @@ function pollActiveControls() {
   clearInterval(controlsPoll);
   if (!wsReady) return;
   let refresh;
-  if (S.tab === 'media') refresh = refreshVol;
+  if (S.tab === 'media') refresh = refreshMedia;
   if (S.tab === 'pc' && S.pcPanel !== 'apps') refresh = refreshScreens;
   if (refresh) {
     refresh();
@@ -983,6 +984,72 @@ async function refreshVol() {
   if (!wsReady || volDragging) return;
   try { paintVol(await api('/api/volume')); } catch { /* sin audio */ }
 }
+
+// ---------------------------------------------------------------- salida de sonido y Bluetooth
+
+const OUT_ICON = { headphones: 'headphones', speaker: 'vol', digital: 'digital', display: 'monitor' };
+let mediaBusy = 0, outputsHtml = '';
+
+/** Lista de salidas como la de Windows: la activa queda marcada; tocar otra la elige. */
+function paintOutputs(list) {
+  if (mediaBusy) return; // hay un cambio viajando: no pisar lo que se tocó
+  $('#out-sec').hidden = list.length < 2;
+  const html = list.map((o) =>
+    `<button class="tile${o.current ? ' on' : ''}" data-out="${esc(o.id)}" aria-pressed="${o.current}">${icon(OUT_ICON[o.kind] || 'vol')}` +
+    `<span>${esc(o.name)}${o.detail ? `<small>${esc(o.detail)}</small>` : ''}</span>${o.current ? icon('check') : ''}</button>`,
+  ).join('');
+  if (html === outputsHtml) return;
+  outputsHtml = html;
+  $('#outputs').innerHTML = html;
+}
+
+function paintBt(on) {
+  if (mediaBusy) return;
+  $('#bt-sec').hidden = on == null; // la PC no tiene Bluetooth
+  $('#bt').setAttribute('aria-checked', !!on);
+  $('#bt-state').textContent = on ? 'Encendido' : 'Apagado';
+}
+
+/** Estado de la pestaña Multimedia: volumen, salidas y Bluetooth en un solo pedido. */
+async function refreshMedia() {
+  if (!wsReady) return;
+  try {
+    const m = await api('/api/media');
+    if (m.volume && !volDragging) paintVol(m.volume);
+    paintOutputs(m.outputs || []);
+    paintBt(m.bluetooth);
+  } catch { /* sin conexión */ }
+}
+
+$('#outputs').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-out]');
+  if (!b || mediaBusy || b.getAttribute('aria-pressed') === 'true') return;
+  haptic();
+  const name = b.querySelector('span').firstChild.textContent;
+  mediaBusy++;
+  let r;
+  try { r = await api('/api/audio/output', 'POST', { id: b.dataset.out }); toast('Sonido en ' + name); }
+  catch (err) { r = err.data; toast(err.message); }
+  mediaBusy--;
+  if (r?.outputs) { paintOutputs(r.outputs); if (r.volume) paintVol(r.volume); } else refreshMedia();
+});
+
+$('#bt').addEventListener('click', async () => {
+  const b = $('#bt');
+  if (mediaBusy) return;
+  haptic();
+  const on = b.getAttribute('aria-checked') !== 'true';
+  b.setAttribute('aria-checked', on);
+  b.disabled = true;
+  mediaBusy++;
+  let r;
+  try { r = await api('/api/bluetooth/' + (on ? 'on' : 'off'), 'POST'); toast(on ? 'Bluetooth encendido' : 'Bluetooth apagado'); }
+  catch (err) { r = err.data; toast(err.message); }
+  mediaBusy--;
+  b.disabled = false;
+  if (r && 'bluetooth' in r) paintBt(r.bluetooth); else refreshMedia();
+  setTimeout(refreshMedia, 2500); // los auriculares Bluetooth aparecen o se van de la lista de salidas
+});
 
 volEl.addEventListener('input', () => {
   volDragging = true;

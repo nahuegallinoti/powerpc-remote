@@ -1,5 +1,5 @@
 // Service worker: deja la app disponible aunque la PC esté apagada (para poder tocar "Encender").
-const CACHE = 'powerpc-v14';
+const CACHE = 'powerpc-v15';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {

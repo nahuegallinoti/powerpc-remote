@@ -220,6 +220,13 @@ button.accent { background: var(--acc) !important; color: var(--acc-ink) !import
 .vol output { width: 36px; text-align: right; color: var(--mut); font-variant-numeric: tabular-nums; font-size: 14px; }
 input[type=range] { accent-color: var(--acc); }
 #vol { flex: 1; min-width: 0; height: 28px; }
+/* Salidas de sonido: una por renglón, con tilde en la activa. Bluetooth: renglón con interruptor */
+.outs { display: grid; gap: 8px; }
+.outs .tile span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.outs .tile small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bt-row span { flex: 1; }
+.bt-row { padding-top: 8px; padding-bottom: 8px; }
+
 /* Brillo y contraste: un bloque por pantalla, con el nombre arriba de los controles */
 .bri { display: grid; gap: 16px; padding: 14px 16px; }
 .bri-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; }

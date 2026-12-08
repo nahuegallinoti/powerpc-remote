@@ -22,7 +22,7 @@ Pensado para uso personal en la red de tu casa: no se publica en la App Store y 
 | **Teclado** | Escribe en vivo con el teclado del iPhone (acentos, ñ, emojis, dictado) y muestra en el iPhone la línea que vas escribiendo. Ctrl/Alt/Shift/Win (1 toque = una vez, 2 toques = fijo), flechas, F1–F12, atajos. **Portapapeles compartido**: pegar en la PC lo copiado en el iPhone y copiar al iPhone lo de la PC. |
 | **Pantalla** | Ves la pantalla de la PC (≈15 fps por la red local) y la manejás tocando: toque = clic ahí, mantener = clic derecho, arrastrar = arrastrar, pellizcar = zoom. Modo trackpad, modo rueda, teclado, varios monitores, 3 calidades. En horizontal ocupa toda la pantalla. Mientras la mirás, el iPhone no se bloquea. |
 | **PC → Apps** | Abrir el navegador, el Explorador de archivos, Spotify (si está instalado), Configuración, YouTube y [las apps que agregues](#agregar-apps). Incluye trackpad y botones del mouse. |
-| **Multimedia** | Reproducir/pausar, anterior/siguiente, volumen real de Windows y silencio. |
+| **Multimedia** | Reproducir/pausar, anterior/siguiente, volumen real de Windows y silencio. Elegir la **salida de sonido** (auriculares, parlantes, monitor…) como en la lista de Windows, y encender o apagar el **Bluetooth** de la PC. |
 | **PC → Ventanas** | Cambiar, maximizar, minimizar o cerrar ventanas, ver las tareas y mostrar el escritorio. Con dos o más pantallas activas, podés mover la ventana que tiene el foco al siguiente monitor. |
 | **PC → Energía** | Bloquear, suspender, hibernar, reiniciar y apagar. También permite apagar o encender las pantallas juntas o por separado, cambiar el **brillo, el contraste y el modo de color** de cada monitor y activar o desactivar su **HDR** (ver abajo) y consultar los datos de Wake-on-LAN. |
 | **Encender** | Si la PC está apagada la app lo detecta y muestra un botón de encendido (ver [Encender](#encender-wake-on-lan)). |
@@ -160,7 +160,8 @@ agent/                 Agente de Windows (.NET 10)
   Display.cs           Apagar/encender pantalla (filtra micro-movimientos del mouse)
   Screens.cs           Apagar/encender cada monitor por separado (CCD API, sin guardar en Windows) y HDR
   Brightness.cs        Brillo, contraste y modo de color de cada monitor (DDC/CI, códigos VCP 0x10, 0x12 y 0x14)
-  Audio.cs             Volumen de Windows (Core Audio) y portapapeles
+  Audio.cs             Volumen y salida de sonido de Windows (Core Audio) y portapapeles
+  Bluetooth.cs         Encender/apagar el Bluetooth de la PC (WinRT)
   Certs.cs             CA local y certificado del servidor (se renueva si cambia la IP)
   Config.cs            Token, PIN, puertos (%APPDATA%\PowerPC\config.json)
   TrayApp.cs           Ícono de bandeja y ventana de vinculación (QR + PIN)
