@@ -13,7 +13,38 @@ public static class Audio
     {
         [PreserveSig] int EnumAudioEndpoints(int dataFlow, int stateMask, out IMMDeviceCollection devices);
         [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IMMDevice device);
+        [PreserveSig] int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string id, out IMMDevice device);
     }
+
+    [ComImport, Guid("2A07407E-6497-4A18-9787-32F79BD0D98F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IDeviceTopology
+    {
+        [PreserveSig] int GetConnectorCount(out uint count);
+        [PreserveSig] int GetConnector(uint index, out IConnector connector);
+    }
+
+    [ComImport, Guid("9C2C4058-23F5-41DE-877A-DF3AF236A09E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IConnector
+    {
+        [PreserveSig] int GetType(out int type);
+        [PreserveSig] int GetDataFlow(out int flow);
+        [PreserveSig] int ConnectTo(IConnector other);
+        [PreserveSig] int Disconnect();
+        [PreserveSig] int IsConnected(out int connected);
+        [PreserveSig] int GetConnectedTo(out IConnector other);
+        [PreserveSig] int GetConnectorIdConnectedTo([MarshalAs(UnmanagedType.LPWStr)] out string id);
+        [PreserveSig] int GetDeviceIdConnectedTo([MarshalAs(UnmanagedType.LPWStr)] out string id);
+    }
+
+    /// <summary>Control del controlador de audio (kernel streaming) al que pertenece una salida.</summary>
+    [ComImport, Guid("28F54685-06FD-11D2-B27A-00A0C9223196"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    interface IKsControl
+    {
+        [PreserveSig] int KsProperty(ref KsPropertyId property, int propertySize, IntPtr data, int dataSize, out int returned);
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct KsPropertyId { public Guid set; public int id, flags; }
 
     [ComImport, Guid("0BD7A1BE-7A1A-44DB-8397-CC5392387B5E"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     interface IMMDeviceCollection
@@ -139,6 +170,98 @@ public static class Audio
             return null;
         }
         catch { return "Windows no aceptó cambiar la salida"; }
+    }
+
+    // ------------------------------------------------------------------ audio Bluetooth (AirPods, auriculares, parlantes)
+
+    /// <param name="Name">Nombre del dispositivo emparejado; también lo identifica.</param>
+    public sealed record BtDevice(string Name, bool Connected);
+
+    static PropertyKey InterfaceName = new() { fmtid = new Guid("026E516E-B814-414B-83CD-856D6FEF4822"), pid = 2 };
+    static readonly Guid BtAudioSet = new("7FA06C40-B8F6-4C7E-8556-E8C33A12E54D"); // KSPROPSETID_BtAudio
+    const int BtReconnect = 0, BtDisconnect = 1;                                    // KSPROPERTY_ONESHOT_*
+
+    /// <summary>
+    /// Entradas y salidas de audio que pertenecen a dispositivos Bluetooth emparejados, estén o no conectados.
+    /// Windows las conserva como "desconectadas" cuando el dispositivo no está; cada dispositivo tiene varias
+    /// (estéreo, manos libres, micrófono), así que se agrupan por nombre.
+    /// </summary>
+    static List<(string Name, bool Active, IMMDevice Filter)> BtEndpoints()
+    {
+        var found = new List<(string, bool, IMMDevice)>();
+        var enumerator = (IMMDeviceEnumerator)new MMDeviceEnumeratorCom();
+        if (enumerator.EnumAudioEndpoints(2 /* eAll */, 1 | 8 /* activas y desconectadas */, out var devices) != 0) return found;
+        devices.GetCount(out var count);
+        var topologyId = typeof(IDeviceTopology).GUID;
+        for (uint i = 0; i < count; i++)
+        {
+            try
+            {
+                if (devices.Item(i, out var endpoint) != 0) continue;
+                if (endpoint.Activate(ref topologyId, 23, IntPtr.Zero, out var t) != 0) continue;
+                if (((IDeviceTopology)t).GetConnector(0, out var connector) != 0) continue;
+                // El controlador del otro lado: los de Bluetooth cuelgan de BTHENUM (clásico) o BTHHFENUM (manos libres)
+                if (connector.GetDeviceIdConnectedTo(out var filterId) != 0 || !filterId.Contains("bth", StringComparison.OrdinalIgnoreCase)) continue;
+                if (enumerator.GetDevice(filterId, out var filter) != 0) continue;
+
+                var name = "";
+                if (endpoint.OpenPropertyStore(0, out var store) == 0 && store.GetValue(ref InterfaceName, out var value) == 0)
+                {
+                    if (value.vt == 31) name = Marshal.PtrToStringUni(value.pointer) ?? "";
+                    PropVariantClear(ref value);
+                }
+                // Windows agrega el perfil al nombre: "AirPods Pro Stereo", "AirPods Pro Hands-Free AG Audio"
+                foreach (var suffix in new[] { " Hands-Free AG Audio", " Hands-Free AG", " Hands-Free", " Stereo" })
+                    if (name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) { name = name[..^suffix.Length]; break; }
+                endpoint.GetState(out var state);
+                if (name.Length > 0) found.Add((name.Trim(), state == 1, filter));
+            }
+            catch { /* una salida que no se puede consultar no frena a las demás */ }
+        }
+        return found;
+    }
+
+    /// <summary>Dispositivos de audio Bluetooth emparejados con la PC, con los conectados primero.</summary>
+    public static List<BtDevice> BluetoothDevices()
+    {
+        try
+        {
+            return [.. BtEndpoints().GroupBy(e => e.Name).Select(g => new BtDevice(g.Key, g.Any(e => e.Active)))
+                .OrderByDescending(d => d.Connected).ThenBy(d => d.Name)];
+        }
+        catch { return []; }
+    }
+
+    /// <summary>
+    /// Conecta o desconecta un dispositivo de audio Bluetooth ya emparejado, como el botón "Conectar" de Windows.
+    /// Se le pide al controlador de cada perfil del dispositivo, y se espera a que Windows lo vea conectado.
+    /// Devuelve un mensaje de error o null si salió bien.
+    /// </summary>
+    public static string? ConnectBluetooth(string name, bool connect)
+    {
+        try
+        {
+            var filters = BtEndpoints().Where(e => e.Name == name).Select(e => e.Filter).ToList();
+            if (filters.Count == 0) return "Ese dispositivo ya no está emparejado";
+            var controlId = typeof(IKsControl).GUID;
+            var asked = false;
+            foreach (var filter in filters)
+            {
+                if (filter.Activate(ref controlId, 23, IntPtr.Zero, out var c) != 0) continue;
+                var property = new KsPropertyId { set = BtAudioSet, id = connect ? BtReconnect : BtDisconnect, flags = 1 /* KSPROPERTY_TYPE_GET */ };
+                asked |= ((IKsControl)c).KsProperty(ref property, Marshal.SizeOf<KsPropertyId>(), IntPtr.Zero, 0, out _) == 0;
+            }
+            if (!asked) return connect ? "No se pudo pedir la conexión" : "No se pudo pedir la desconexión";
+
+            // Conectar tarda unos segundos; si el dispositivo no está cerca o está en uso por otro equipo, no llega nunca
+            for (var attempt = 0; attempt < 20; attempt++)
+            {
+                Thread.Sleep(400);
+                if (BluetoothDevices().FirstOrDefault(d => d.Name == name)?.Connected == connect) return null;
+            }
+            return connect ? "No se conectó: revisá que esté encendido y cerca de la PC" : "No se desconectó";
+        }
+        catch { return "Windows no permitió cambiar la conexión"; }
     }
 
     // ------------------------------------------------------------------ volumen

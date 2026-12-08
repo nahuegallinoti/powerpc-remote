@@ -1010,16 +1010,52 @@ function paintBt(on) {
   $('#bt-state').textContent = on ? 'Encendido' : 'Apagado';
 }
 
+let btDevicesHtml = '';
+
+/** Dispositivos de audio Bluetooth emparejados (AirPods, parlantes): tocar uno lo conecta o lo desconecta. */
+function paintBtDevices(list, btOn) {
+  if (mediaBusy) return;
+  const html = !btOn ? '' : list.map((d) =>
+    `<button class="tile${d.connected ? ' on' : ''}" data-btdev="${esc(d.name)}" aria-pressed="${d.connected}">${icon('headphones')}` +
+    `<span>${esc(d.name)}<small>${d.connected ? 'Conectado · tocá para desconectar' : 'Tocá para conectar'}</small></span>` +
+    `${d.connected ? icon('check') : ''}</button>`,
+  ).join('');
+  if (html === btDevicesHtml) return;
+  btDevicesHtml = html;
+  $('#bt-devices').innerHTML = html;
+}
+
+function paintMedia(m) {
+  if (m.volume && !volDragging) paintVol(m.volume);
+  if (m.outputs) paintOutputs(m.outputs);
+  if ('bluetooth' in m) paintBt(m.bluetooth);
+  if (m.btDevices) paintBtDevices(m.btDevices, m.bluetooth);
+}
+
 /** Estado de la pestaña Multimedia: volumen, salidas y Bluetooth en un solo pedido. */
 async function refreshMedia() {
   if (!wsReady) return;
-  try {
-    const m = await api('/api/media');
-    if (m.volume && !volDragging) paintVol(m.volume);
-    paintOutputs(m.outputs || []);
-    paintBt(m.bluetooth);
-  } catch { /* sin conexión */ }
+  try { paintMedia(await api('/api/media')); } catch { /* sin conexión */ }
 }
+
+$('#bt-devices').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-btdev]');
+  if (!b || mediaBusy) return;
+  haptic();
+  const name = b.dataset.btdev, connect = b.getAttribute('aria-pressed') !== 'true';
+  b.disabled = true;
+  b.querySelector('small').textContent = connect ? 'Conectando…' : 'Desconectando…';
+  mediaBusy++;
+  let r;
+  try {
+    r = await api('/api/bluetooth/device', 'POST', { name, connect });
+    toast(connect ? name + ' conectado' : name + ' desconectado');
+  } catch (err) { r = err.data; toast(err.message, 3500); }
+  mediaBusy--;
+  btDevicesHtml = '';
+  if (r) paintMedia(r); else refreshMedia();
+  setTimeout(refreshMedia, 2000); // Windows tarda un momento en pasar el sonido a la salida nueva
+});
 
 $('#outputs').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-out]');

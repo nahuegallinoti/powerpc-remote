@@ -208,8 +208,28 @@ public sealed class Server(Config cfg, Certs certs)
         // Estado de la pestaña Multimedia: volumen, salidas de sonido y Bluetooth
         app.MapGet("/api/media", async (HttpContext ctx) =>
             Authorized(ctx)
-                ? Results.Json(new { volume = Audio.Get(), outputs = Audio.Outputs(), bluetooth = await Bluetooth.Get() })
+                ? Results.Json(new { volume = Audio.Get(), outputs = Audio.Outputs(), bluetooth = await Bluetooth.Get(), btDevices = Audio.BluetoothDevices() })
                 : Results.Unauthorized());
+
+        // Conectar o desconectar un dispositivo de audio Bluetooth emparejado (AirPods, parlante…)
+        app.MapPost("/api/bluetooth/device", async (HttpContext ctx) =>
+        {
+            if (!Authorized(ctx)) return Results.Unauthorized();
+            string name = ""; var connect = true;
+            try
+            {
+                var body = await JsonSerializer.DeserializeAsync<JsonElement>(ctx.Request.Body);
+                name = S(body, "name");
+                connect = !body.TryGetProperty("connect", out var c) || c.ValueKind != JsonValueKind.False;
+            }
+            catch (Exception e) when (e is JsonException or InvalidOperationException) { /* se rechaza abajo */ }
+            // Conectar tarda varios segundos: fuera del hilo del pedido
+            var error = await Task.Run(() => Audio.ConnectBluetooth(name, connect));
+            var state = new { volume = Audio.Get(), outputs = Audio.Outputs(), bluetooth = await Bluetooth.Get(), btDevices = Audio.BluetoothDevices() };
+            return error == null
+                ? Results.Json(new { ok = true, state.volume, state.outputs, state.bluetooth, state.btDevices })
+                : Results.Json(new { error, state.volume, state.outputs, state.bluetooth, state.btDevices }, statusCode: 409);
+        });
 
         // El id de una salida trae llaves y puntos: va en el cuerpo, no en la ruta
         app.MapPost("/api/audio/output", async (HttpContext ctx) =>
