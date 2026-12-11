@@ -313,7 +313,7 @@ input[type=range] { accent-color: var(--acc); }
 .bar i { display: block; height: 100%; border-radius: 3px; background: var(--acc); transition: width .6s var(--ease), background-color .3s; }
 .meter.warm .bar i { background: #f5c451; }
 .meter.hot .bar i { background: var(--red); }
-.meters .hint { margin: 0; text-align: center; }
+.meters .hint { margin: 0; text-align: center; color: var(--mut); }
 
 #info { margin-top: 22px; text-align: center; line-height: 1.7; color: var(--dim); -webkit-user-select: text; user-select: text; }
 
@@ -383,7 +383,7 @@ dialog.shot { width: min(720px, calc(100% - 20px)); padding: 12px; }
   display: block; width: 100%; max-height: 62vh; object-fit: contain; border-radius: 12px; background: #000;
   -webkit-touch-callout: default; -webkit-user-select: auto; user-select: auto;
 }
-dialog.shot .hint { text-align: center; margin: 10px 0 4px; }
+dialog.shot .hint { text-align: center; margin: 10px 0 4px; color: var(--mut); }
 #shot-share { display: flex; align-items: center; justify-content: center; gap: 8px; }
 #shot-share svg { width: 20px; height: 20px; }
 

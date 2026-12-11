@@ -907,7 +907,9 @@ $('#scr-shot').onclick = async () => {
     const name = `PC ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}.jpg`;
     if (shot) URL.revokeObjectURL(shot.url);
     shot = { url: URL.createObjectURL(blob), file: new File([blob], name, { type: 'image/jpeg' }) };
-    $('#shot-img').src = shot.url;
+    const img = new Image();
+    img.id = 'shot-img'; img.alt = 'Captura de la pantalla de la PC'; img.src = shot.url;
+    $('#shot-box').replaceChildren(img);
     $('#shot-share').hidden = !(navigator.canShare && navigator.canShare({ files: [shot.file] }));
     $('#shot').showModal();
   } catch (err) { toast('No se pudo capturar: ' + err.message); }
@@ -917,7 +919,7 @@ $('#shot-share').onclick = async () => {
   haptic();
   try { await navigator.share({ files: [shot.file] }); } catch { /* cancelado */ }
 };
-$('#shot').addEventListener('close', () => { $('#shot-img').removeAttribute('src'); if (shot) { URL.revokeObjectURL(shot.url); shot = null; } });
+$('#shot').addEventListener('close', () => { $('#shot-box').replaceChildren(); if (shot) { URL.revokeObjectURL(shot.url); shot = null; } });
 paintScrBar();
 
 /** Posición normalizada (0–1) dentro de la pantalla remota para un punto del iPhone. */
