@@ -73,6 +73,7 @@ async function api(path, method = 'GET', body) {
 // ---------------------------------------------------------------- vistas
 
 function show(view) {
+  if (view !== 'main' && windowPicker.open) windowPicker.close();
   for (const v of ['pair', 'off', 'main']) $('#v-' + v).hidden = v !== view;
   document.body.classList.toggle('scr', view === 'main' && S.tab === 'scr');
 }
@@ -755,14 +756,41 @@ async function refreshScreens() {
 
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+const appsBox = $('#apps');
+const favoritesBox = $('#app-favorites');
+const favoriteApps = new Set();
+let availableApps = [];
+let renderedApps = '', renderedFavorites = '';
+try {
+  const saved = JSON.parse(store.get('favorites', '[]'));
+  if (Array.isArray(saved)) saved.filter((id) => typeof id === 'string').forEach((id) => favoriteApps.add(id));
+} catch { /* preferencias anteriores dañadas */ }
+
 function paintApps(apps) {
-  const box = $('#apps');
-  box.innerHTML = apps.map((a) =>
-    `<button class="tile app" data-app="${esc(a.id)}">${icon(a.icon)}<span>${esc(a.name)}${a.detail ? `<small>${esc(a.detail)}</small>` : ''}</span></button>`,
-  ).join('');
+  availableApps = apps;
+  const html = apps.map((a) => `
+    <div class="app-card">
+      <button class="tile app" data-app="${esc(a.id)}">${icon(a.icon)}<span>${esc(a.name)}${a.detail ? `<small>${esc(a.detail)}</small>` : ''}</span></button>
+      <button class="icon app-pin" data-pin="${esc(a.id)}" aria-label="Favorito: ${esc(a.name)}" aria-pressed="${favoriteApps.has(a.id)}">${icon('star')}</button>
+    </div>`).join('');
+  if (renderedApps !== html) {
+    appsBox.innerHTML = html;
+    renderedApps = html;
+  }
+  paintFavorites();
 }
 
-$('#apps').addEventListener('click', async (e) => {
+function paintFavorites() {
+  const apps = [...favoriteApps].map((id) => availableApps.find((app) => app.id === id)).filter(Boolean);
+  favoritesBox.hidden = apps.length === 0;
+  const html = apps.map((a) => `<button data-app="${esc(a.id)}">${icon(a.icon)}<span>${esc(a.name)}</span></button>`).join('');
+  if (renderedFavorites !== html) {
+    favoritesBox.innerHTML = html;
+    renderedFavorites = html;
+  }
+}
+
+async function openApp(e) {
   const b = e.target.closest('[data-app]');
   if (!b) return;
   haptic();
@@ -770,6 +798,19 @@ $('#apps').addEventListener('click', async (e) => {
     await api('/api/apps/' + encodeURIComponent(b.dataset.app), 'POST');
     toast('Abriendo ' + b.querySelector('span').firstChild.textContent + '…');
   } catch (err) { toast('No se pudo abrir: ' + err.message); }
+}
+appsBox.addEventListener('click', openApp);
+favoritesBox.addEventListener('click', openApp);
+appsBox.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-pin]');
+  if (!b) return;
+  haptic();
+  const id = b.dataset.pin;
+  if (!favoriteApps.delete(id)) favoriteApps.add(id);
+  store.set('favorites', JSON.stringify([...favoriteApps]));
+  b.setAttribute('aria-pressed', favoriteApps.has(id));
+  renderedApps = '';
+  paintFavorites();
 });
 
 /** Abre en el navegador de la PC el enlace copiado en el iPhone (un link de Safari, de WhatsApp…). */
@@ -784,6 +825,90 @@ $('#open-link').addEventListener('click', async () => {
     await api('/api/open', 'POST', { url });
     toast('Abriendo ' + new URL(url).hostname.replace(/^www\./, '') + ' en la PC');
   } catch (err) { toast('No se pudo abrir: ' + err.message); }
+});
+
+// ---------------------------------------------------------------- selector de ventanas
+
+const windowPicker = $('#windows');
+const windowSearch = $('#windows-search');
+const windowRefresh = $('#windows-refresh');
+const windowStatus = $('#windows-status');
+const windowList = $('#windows-list');
+const picker = { windows: [], monitors: [], request: 0, busy: false, message: '' };
+const searchable = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+function paintWindowPicker() {
+  const query = searchable(windowSearch.value.trim());
+  const matches = picker.windows.filter((w) => searchable(w.title).includes(query));
+  windowRefresh.disabled = picker.busy;
+  windowStatus.textContent = picker.message || (matches.length ? '' : query ? 'No hay coincidencias.' : 'No hay ventanas abiertas.');
+  windowStatus.hidden = !windowStatus.textContent;
+  const disabled = picker.busy ? 'disabled' : '';
+  windowList.innerHTML = matches.map((w) => {
+    const mon = picker.monitors.find((m) => m.name === w.monitor);
+    const detail = [mon && `Pantalla ${mon.index + 1}${mon.primary ? ' (principal)' : ''}`,
+      w.active ? 'Activa' : w.minimized ? 'Minimizada' : ''].filter(Boolean).join(' · ');
+    const move = picker.monitors.length > 1 ? `<button class="icon window-move" data-window-action="move" ${disabled}
+      aria-label="Mover ${esc(w.title)} a otra pantalla" title="Mover a otra pantalla">${icon('window-move')}</button>` : '';
+    return `<div class="window-row${w.active ? ' current' : ''}" data-window-id="${esc(w.id)}">
+      <button class="window-focus" data-window-action="focus" ${disabled}>${icon('app')}<span><b>${esc(w.title)}</b><small>${detail}</small></span></button>
+      ${move}
+    </div>`;
+  }).join('');
+}
+
+async function loadWindows() {
+  const request = ++picker.request;
+  picker.busy = true;
+  picker.message = 'Buscando ventanas…';
+  paintWindowPicker();
+  try {
+    const data = await api('/api/windows');
+    if (!windowPicker.open || request !== picker.request) return;
+    picker.windows = data.windows;
+    picker.monitors = data.monitors;
+    picker.message = '';
+  } catch {
+    if (!windowPicker.open || request !== picker.request) return;
+    picker.windows = [];
+    picker.message = 'No se pudieron leer las ventanas. Tocá Actualizar para reintentar.';
+  }
+  picker.busy = false;
+  paintWindowPicker();
+}
+
+$$('[data-window-picker]').forEach((b) => b.addEventListener('click', () => {
+  haptic();
+  windowSearch.value = '';
+  picker.windows = [];
+  windowPicker.showModal();
+  loadWindows();
+}));
+windowSearch.addEventListener('input', paintWindowPicker);
+windowRefresh.addEventListener('click', loadWindows);
+windowList.addEventListener('click', async (e) => {
+  const button = e.target.closest('[data-window-action]');
+  if (!button || picker.busy) return;
+  const id = button.closest('[data-window-id]').dataset.windowId;
+  const action = button.dataset.windowAction;
+  const request = picker.request;
+  haptic();
+  picker.busy = true;
+  picker.message = action === 'move' ? 'Moviendo ventana…' : 'Activando ventana…';
+  paintWindowPicker();
+  try {
+    const result = await api(`/api/windows/${encodeURIComponent(id)}/${action}`, 'POST');
+    if (!windowPicker.open || request !== picker.request) return;
+    const target = result.monitors.find((m) => m.name === result.monitor);
+    if (S.tab === 'scr' && target) selectStreamMonitor(target.index, result.monitors);
+    windowPicker.close();
+    if (action === 'move') toast(target ? `Ventana movida a Pantalla ${target.index + 1}` : 'Ventana movida');
+  } catch (err) {
+    if (!windowPicker.open || request !== picker.request) return;
+    picker.busy = false;
+    picker.message = err.message;
+    paintWindowPicker();
+  }
 });
 
 // ---------------------------------------------------------------- pantalla remota
@@ -811,6 +936,7 @@ function startStream() {
   $('#scr-msg').hidden = false;
   s.onopen = () => { s.send(JSON.stringify(streamSettings())); s.send('n'); };
   s.onmessage = async (ev) => {
+    if (sws !== s) return;
     if (typeof ev.data === 'string') {
       const m = JSON.parse(ev.data);
       if (m.t === 'meta') { monitors = m.monitors; monIdx = m.mon; paintScrBar(); }
@@ -818,6 +944,7 @@ function startStream() {
     }
     try {
       const bmp = await createImageBitmap(ev.data);
+      if (sws !== s) { bmp.close(); return; }
       if (canvas.width !== bmp.width || canvas.height !== bmp.height) {
         canvas.width = bmp.width; canvas.height = bmp.height;
         canvas.style.width = bmp.width + 'px'; canvas.style.height = bmp.height + 'px';
@@ -876,10 +1003,21 @@ $('#scr-wheel').onclick = () => {
   wheelMode = !wheelMode; haptic(); paintScrBar();
   if (wheelMode) toast('Rueda: deslizá un dedo para hacer scroll');
 };
+function selectStreamMonitor(index, screens = monitors) {
+  monitors = screens;
+  if (monIdx !== index) {
+    monIdx = index;
+    store.set('mon', monIdx);
+    // Descartar los frames pendientes de la pantalla anterior antes de aceptar nuevos toques.
+    stopStream();
+    ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+    startStream();
+  }
+  paintScrBar();
+}
 $('#scr-mon').onclick = () => {
   if (monitors.length < 2) return toast('Hay un solo monitor');
-  monIdx = (monIdx + 1) % monitors.length; store.set('mon', monIdx);
-  sws?.send(JSON.stringify(streamSettings())); haptic(); paintScrBar();
+  haptic(); selectStreamMonitor((monIdx + 1) % monitors.length);
 };
 $('#scr-q').onclick = () => {
   S.preset = (S.preset + 1) % PRESETS.length; store.set('preset', S.preset);
@@ -936,6 +1074,7 @@ function toRemote(x, y) {
 
   stage.addEventListener('touchstart', (e) => {
     e.preventDefault();
+    if (!$('#scr-msg').hidden) return;
     const t = e.touches;
     if (t.length >= 2) {
       if (g && g.drag) click('left', 'up');
@@ -1023,6 +1162,7 @@ function toRemote(x, y) {
 
   // Mouse (pruebas desde una PC): clic = clic en ese punto
   stage.addEventListener('click', (e) => {
+    if (!$('#scr-msg').hidden) return;
     const r = toRemote(e.clientX, e.clientY); absMove(r.x, r.y); flush(); click('left');
   });
 }

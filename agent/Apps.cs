@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace PowerPC.Agent;
@@ -24,13 +25,12 @@ public static class Apps
         list.Add(new App("settings", "Configuración", "gear", null));
         list.Add(new App("youtube", "YouTube", "play", browser is null ? null : "en " + browser));
         var custom = cfg.CurrentApps();
-        for (var i = 0; i < custom.Count; i++)
+        foreach (var app in custom)
         {
-            var c = custom[i];
-            if (!string.IsNullOrWhiteSpace(c.Name) && !string.IsNullOrWhiteSpace(c.Target))
-                list.Add(new App("c" + i, c.Name.Trim(), "app", null));
+            if (!string.IsNullOrWhiteSpace(app.Name) && !string.IsNullOrWhiteSpace(app.Target))
+                list.Add(new App(CustomId(app), app.Name.Trim(), "app", null));
         }
-        return list;
+        return list.DistinctBy(app => app.Id).ToList();
     }
 
     public static bool Open(Config cfg, string id)
@@ -43,6 +43,10 @@ public static class Apps
             "spotify" => AssocString("spotify", AssocStr.FriendlyAppName) != null ? "spotify:" : null,
             "settings" => "ms-settings:",
             "youtube" => "https://www.youtube.com/", // se abre en el navegador predeterminado (Chrome)
+            _ when id.StartsWith("custom-", StringComparison.Ordinal) =>
+                custom.Find(app => !string.IsNullOrWhiteSpace(app.Name) && !string.IsNullOrWhiteSpace(app.Target) &&
+                    CustomId(app) == id)?.Target.Trim(),
+            // Los clientes con la versión anterior todavía pueden enviar un índice.
             _ when id.StartsWith('c') && int.TryParse(id.AsSpan(1), out var i) && i >= 0 && i < custom.Count &&
                    !string.IsNullOrWhiteSpace(custom[i].Target)
                 => custom[i].Target.Trim(),
@@ -51,6 +55,12 @@ public static class Apps
         if (target == null) return false;
         ViaShell(target);
         return true;
+    }
+
+    static string CustomId(CustomApp app)
+    {
+        var data = Encoding.UTF8.GetBytes(app.Name.Trim() + "\0" + app.Target.Trim());
+        return "custom-" + Convert.ToHexString(SHA256.HashData(data)).ToLowerInvariant();
     }
 
     /// <summary>Abre un enlace web (solo http/https) en el navegador predeterminado de la PC.</summary>

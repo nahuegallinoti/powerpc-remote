@@ -91,6 +91,8 @@ body.kb .tabs { display: none; }
   padding: calc(var(--safe-t) + 6px) 12px 6px 18px; min-height: 52px;
 }
 .who { display: flex; align-items: center; gap: 9px; font-weight: 650; font-size: 18px; letter-spacing: -.01em; }
+.top-actions { display: flex; align-items: center; }
+body.scr .top [data-window-picker] { display: none; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); transition: background .3s; }
 .dot.on { background: var(--acc); }
 .dot.wait { background: #f5c451; animation: breathe 1.2s ease-in-out infinite; }
@@ -212,6 +214,20 @@ button.accent { background: var(--acc) !important; color: var(--acc-ink) !import
 .pad-mini { flex: 1 0 200px; margin-top: 16px; }
 .link-tile { margin-top: 8px; }
 .link-tile svg { color: var(--acc); }
+.app-pin-hint { color: var(--mut); margin: 0 0 8px; }
+.app-card { display: flex; align-items: center; min-width: 0; border-radius: var(--r); background: var(--s2); }
+.app-card .tile { flex: 1; align-self: stretch; min-width: 0; padding: 10px 0 10px 10px; gap: 8px; background: none; }
+.app-card .tile span { overflow-wrap: anywhere; }
+.app-pin { flex: 0 0 44px; }
+.app-pin[aria-pressed="true"] { color: var(--acc); }
+.app-pin[aria-pressed="true"] svg { fill: currentColor; }
+.favorites { display: flex; gap: 8px; flex: none; overflow-x: auto; margin-bottom: 8px; padding: 2px; scrollbar-width: none; }
+.favorites button {
+  display: flex; gap: 8px; align-items: center; flex: none; max-width: 240px; min-height: 44px;
+  padding: 8px 12px; border-radius: 12px; background: var(--acc-soft); color: var(--acc); font-size: 14px;
+}
+.favorites svg { width: 18px; height: 18px; }
+.favorites span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 
 /* ---------- Multimedia ---------- */
 .card { background: var(--s1); border: 1px solid var(--line); border-radius: 22px; padding: 18px 16px 14px; }
@@ -338,7 +354,10 @@ input[type=range] { accent-color: var(--acc); }
 }
 .tool svg { width: 21px; height: 21px; }
 .tool:disabled { opacity: .5; }
-@media (orientation: portrait) { .tool { min-width: 46px; padding-inline: 4px; } }
+@media (orientation: portrait) {
+  .scrbar { gap: 2px; padding-inline: 4px; }
+  .tool { min-width: 44px; padding-inline: 3px; }
+}
 .tool.on { background: var(--acc-soft); color: var(--acc); }
 
 /* Pantalla a lo ancho en horizontal */
@@ -376,6 +395,32 @@ dialog input[type=text] {
 .steps li { margin-bottom: 10px; }
 .row-btns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 8px; }
 .row-btns .btn { flex: 1; }
+
+dialog.window-picker {
+  bottom: var(--kb, 0px); max-height: min(660px, calc(100dvh - var(--kb, 0px) - 24px));
+  padding: 14px; width: min(520px, calc(100% - 24px));
+}
+.window-picker[open] { display: flex; flex-direction: column; }
+.window-head { display: flex; align-items: center; margin-bottom: 8px; }
+.window-head h2 { flex: 1; margin: 0 0 0 4px; }
+.window-picker input[type=search] {
+  flex: none; min-height: 44px; margin-bottom: 8px; padding: 9px 12px; font: inherit;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--s2); color: var(--fg);
+  -webkit-user-select: text; user-select: text;
+}
+.window-list { display: grid; align-content: start; gap: 5px; overflow-y: auto; overscroll-behavior: contain; }
+.window-row { display: flex; align-items: center; min-width: 0; background: var(--s2); border-radius: 12px; }
+.window-focus { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; padding: 10px; text-align: left; }
+.window-focus svg { width: 20px; height: 20px; color: var(--mut); }
+.window-focus span { display: grid; min-width: 0; }
+.window-focus b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+.window-focus small, .window-status { color: var(--mut); font-size: 13px; }
+.window-status { margin: 0; padding: 9px 4px; }
+.window-row.current { background: var(--acc-soft); }
+.window-row.current .window-focus svg { color: var(--acc); }
+.window-move { flex: 0 0 44px; }
+.window-picker button:disabled { opacity: .5; }
+.window-focus:focus-visible, .window-move:focus-visible { outline-offset: -2px; border-radius: 12px; }
 
 /* Captura: la imagen se puede mantener apretada para guardarla en Fotos */
 dialog.shot { width: min(720px, calc(100% - 20px)); padding: 12px; }

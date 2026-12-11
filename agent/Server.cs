@@ -202,6 +202,23 @@ public sealed class Server(Config cfg, Certs certs)
             return Apps.Open(cfg, id) ? Results.Json(new { ok = true }) : Results.NotFound();
         });
 
+        app.MapGet("/api/windows", (HttpContext ctx) =>
+        {
+            if (!Authorized(ctx)) return Results.Unauthorized();
+            ctx.Response.Headers.CacheControl = "no-store";
+            return Results.Json(new { windows = WindowSwitch.Snapshot().ToArray(), monitors = ScreenCapture.Monitors() });
+        });
+
+        app.MapPost("/api/windows/{id}/{action}", async (HttpContext ctx, string id, string action) =>
+        {
+            if (!Authorized(ctx)) return Results.Unauthorized();
+            if (action is not ("focus" or "move")) return Results.NotFound();
+            var result = await WindowSwitch.Select(id, action == "move", ctx.RequestAborted);
+            return result.Error is null
+                ? Results.Json(new { result.Monitor, monitors = ScreenCapture.Monitors() })
+                : Results.Json(new { error = result.Error }, statusCode: result.Status);
+        });
+
         app.MapGet("/api/volume", (HttpContext ctx) =>
             Authorized(ctx) ? Results.Json(Audio.Get()) : Results.Unauthorized());
 

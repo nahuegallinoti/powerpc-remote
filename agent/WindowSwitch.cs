@@ -23,6 +23,7 @@ public static class WindowSwitch
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextLength(IntPtr hwnd);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr hwnd, int cmd);
     [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
@@ -42,6 +43,9 @@ public static class WindowSwitch
     static IntPtr _last;
     static DateTime _touched;
 
+    public sealed record Window(string Id, string Title, string Monitor, bool Active, bool Minimized);
+    public sealed record Selection(string? Monitor, string? Error = null, int Status = 200);
+
     /// <summary>Ventanas que muestra Alt+Tab, de la más reciente a la más vieja.</summary>
     public static List<IntPtr> List()
     {
@@ -56,6 +60,60 @@ public static class WindowSwitch
         GetWindowText(hwnd, sb, sb.Capacity);
         return sb.ToString();
     }
+
+    public static IEnumerable<Window> Snapshot()
+    {
+        var foreground = GetForegroundWindow();
+        foreach (var handle in List())
+        {
+            var title = Title(handle).Trim();
+            if (title.Length == 0) continue;
+            yield return new Window(Id(handle), title, Monitor(handle), handle == foreground, IsIconic(handle));
+        }
+    }
+
+    public static async Task<Selection> Select(string id, bool move, CancellationToken cancellationToken)
+    {
+        IntPtr handle;
+        string monitor;
+        lock (Gate)
+        {
+            handle = List().Find(h => Id(h) == id);
+            if (handle == IntPtr.Zero || !Switchable(handle))
+                return new Selection(null, "La ventana ya no está disponible.", 404);
+            if (move && Screen.AllScreens.Length < 2)
+                return new Selection(null, "Hay una sola pantalla activa.", 409);
+            if (!Activate(handle))
+                return new Selection(null, "Windows no pudo activar esa ventana.", 409);
+
+            _round.Clear();
+            monitor = Monitor(handle);
+            if (!move) return new Selection(monitor);
+            if (GetForegroundWindow() != handle)
+                return new Selection(null, "La ventana perdió el foco. Volvé a intentar.", 409);
+
+            Input.Press("right", ["win", "shift"]);
+        }
+
+        // Windows procesa la combinación de teclas en su propia cola. Esperamos a que cambie de pantalla.
+        for (var attempt = 0; attempt < 12; attempt++)
+        {
+            await Task.Delay(50, cancellationToken);
+            if (!IsWindow(handle) || Id(handle) != id)
+                return new Selection(null, "La ventana ya no está disponible.", 404);
+            var current = Monitor(handle);
+            if (current != monitor) return new Selection(current);
+        }
+        return new Selection(null, "Windows no movió esa ventana a otra pantalla.", 409);
+    }
+
+    static string Id(IntPtr handle)
+    {
+        var thread = GetWindowThreadProcessId(handle, out var process);
+        return $"{handle.ToInt64():x}-{process:x}-{thread:x}";
+    }
+
+    static string Monitor(IntPtr handle) => Screen.FromHandle(handle).DeviceName.TrimStart('\\', '.');
 
     static bool Switchable(IntPtr h)
     {
@@ -100,13 +158,13 @@ public static class WindowSwitch
         }
     }
 
-    static void Activate(IntPtr h)
+    static bool Activate(IntPtr h)
     {
         if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
-        if (SetForegroundWindow(h)) return;
+        if (GetForegroundWindow() == h || SetForegroundWindow(h)) return true;
         // Windows solo deja traer ventanas al frente a quien recibió la última entrada: un Alt lo habilita
         keybd_event(VK_MENU, 0, 0, UIntPtr.Zero);
         keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, UIntPtr.Zero);
-        SetForegroundWindow(h);
+        return SetForegroundWindow(h);
     }
 }

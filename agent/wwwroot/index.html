@@ -60,6 +60,10 @@
     <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V10M9.5 2.5h5M18.5 6.5l1.5-1.5"/></symbol>
     <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></symbol>
     <symbol id="i-app" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></symbol>
+    <symbol id="i-windows" viewBox="0 0 24 24"><rect x="3" y="7" width="14" height="13" rx="2"/><path d="M7 7V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2M3 11h14"/></symbol>
+    <symbol id="i-window-move" viewBox="0 0 24 24"><path d="M10 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h5m5-12 5 5-5 5M8 12h12"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3-4.6-4.5 6.3-.9z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
   </svg>
 
   <!-- Feedback háptico (iOS 18+): tocar un <label> de un switch vibra -->
@@ -91,12 +95,16 @@
   <section id="v-main" class="view" hidden>
     <header class="top">
       <div class="who"><i id="dot" class="dot" aria-hidden="true"></i><span id="pcname">PC</span></div>
-      <button class="icon" id="open-settings" aria-label="Ajustes"><svg><use href="#i-gear"/></svg></button>
+      <div class="top-actions">
+        <button class="icon" data-window-picker aria-label="Ventanas abiertas" aria-haspopup="dialog"><svg><use href="#i-windows"/></svg></button>
+        <button class="icon" id="open-settings" aria-label="Ajustes"><svg><use href="#i-gear"/></svg></button>
+      </div>
     </header>
 
     <main>
       <!-- Mouse y teclado -->
       <div class="tab" id="t-pad" aria-label="Mouse y teclado">
+        <div class="favorites" id="app-favorites" role="group" aria-label="Apps favoritas" hidden></div>
         <div id="pad" class="pad" aria-label="Trackpad">
           <span class="pad-hint">1 dedo mueve · tocá para hacer clic<br>2 dedos: scroll · tocá con 2: clic derecho<br>mantené apretado para arrastrar</span>
         </div>
@@ -177,6 +185,7 @@
           <button id="scr-wheel" class="tool"><svg><use href="#i-wheel"/></svg><span>Rueda</span></button>
           <button id="scr-kbd" class="tool"><svg><use href="#i-kbd"/></svg><span>Teclado</span></button>
           <button id="scr-mon" class="tool"><svg><use href="#i-monitor"/></svg><span>1</span></button>
+          <button class="tool" data-window-picker aria-haspopup="dialog"><svg><use href="#i-windows"/></svg><span>Ventanas</span></button>
           <button id="scr-q" class="tool"><svg><use href="#i-hd"/></svg><span>HD</span></button>
           <button id="scr-shot" class="tool"><svg><use href="#i-camera"/></svg><span>Captura</span></button>
           <button id="scr-fit" class="tool"><svg><use href="#i-fit"/></svg><span>Ajustar</span></button>
@@ -224,6 +233,7 @@
 
       <div class="tab" id="t-apps" aria-label="Apps" hidden>
         <section class="pc-panel" id="pc-apps" aria-label="Apps">
+          <p class="hint app-pin-hint">Marcá con una estrella las apps que quieras tener a mano en Control.</p>
           <div class="grid2" id="apps"><p class="muted small span2">Cargando…</p></div>
           <button class="tile link-tile" id="open-link"><svg><use href="#i-link"/></svg><span>Abrir enlace en la PC<small>el que copiaste en el iPhone</small></span></button>
           <div class="pad pad-mini" aria-label="Trackpad">
@@ -333,6 +343,17 @@
       </ol>
       <div class="row-btns"><button class="btn primary" value="ok">Entendido</button></div>
     </form>
+  </dialog>
+
+  <dialog id="windows" class="window-picker" aria-labelledby="windows-title">
+    <div class="window-head">
+      <h2 id="windows-title">Ventanas abiertas</h2>
+      <button type="button" class="icon" id="windows-refresh" aria-label="Actualizar ventanas" title="Actualizar ventanas"><svg><use href="#i-restart"/></svg></button>
+      <form method="dialog"><button class="icon" autofocus aria-label="Cerrar selector"><svg><use href="#i-close"/></svg></button></form>
+    </div>
+    <input type="search" id="windows-search" placeholder="Buscar por título" aria-label="Buscar por título" autocomplete="off" spellcheck="false">
+    <p id="windows-status" class="window-status" role="status" hidden></p>
+    <div id="windows-list" class="window-list" role="group" aria-label="Ventanas de la PC"></div>
   </dialog>
 
   <dialog id="shot" class="shot">
