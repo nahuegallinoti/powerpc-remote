@@ -22,6 +22,13 @@ public sealed class TrayApp : IDisposable
         menu.Items.Add("Abrir en el navegador", null, (_, _) =>
             Process.Start(new ProcessStartInfo($"http://localhost:{cfg.HttpPort}/") { UseShellExecute = true }));
         menu.Items.Add("Encender pantallas", null, (_, _) => Power.Run("monitor_on"));
+        var cancelTimer = menu.Items.Add("Cancelar temporizador", null, (_, _) => SleepTimer.Stop());
+        menu.Opening += (_, _) =>
+        {
+            var t = SleepTimer.Get();
+            cancelTimer.Visible = t.Action != null;
+            if (t.Action != null) cancelTimer.Text = $"Cancelar temporizador ({Math.Max(1, (t.Remaining + 59) / 60)} min)";
+        };
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Desvincular todos los dispositivos", null, (_, _) =>
         {
@@ -42,6 +49,8 @@ public sealed class TrayApp : IDisposable
         _icon.DoubleClick += (_, _) => ShowPairing();
         UpdateTooltip();
         Server.ClientsChanged += () => _ui.Post(_ => UpdateTooltip(), null);
+        SleepTimer.Warning += text => _ui.Post(_ =>
+            _icon.ShowBalloonTip(10_000, "PowerPC", text + " Se puede cancelar desde el iPhone (Energía).", ToolTipIcon.Info), null);
     }
 
     void UpdateTooltip()

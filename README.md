@@ -19,10 +19,10 @@ Pensado para uso personal en la red de tu casa: no se publica en la App Store y 
 | Pestaña | Funciones |
 |---|---|
 | **Control** | Mouse y teclado juntos. Trackpad: 1 dedo mueve, toque = clic, 2 dedos = scroll, toque con 2 = clic derecho, toque con 3 = clic medio, mantener = arrastrar. Botones Izq/medio/Der y un botón para ocultar el teclado y agrandar el trackpad. Teclado: escribe en vivo con el teclado del iPhone (acentos, ñ, emojis, dictado) y muestra en el iPhone la línea que vas escribiendo. Ctrl/Alt/Shift/Win (1 toque = una vez, 2 toques = fijo), flechas, F1–F12, atajos y acciones de ventanas. **Portapapeles compartido**: pegar en la PC lo copiado en el iPhone y copiar al iPhone lo de la PC. |
-| **Pantalla** | Ves la pantalla de la PC (≈15 fps por la red local) y la manejás tocando: toque = clic ahí, mantener = clic derecho, arrastrar = arrastrar, pellizcar = zoom. Modo trackpad, modo rueda, teclado, varios monitores, 3 calidades. En horizontal ocupa toda la pantalla. Mientras la mirás, el iPhone no se bloquea. |
-| **Apps** | Abrir el navegador, el Explorador de archivos, Spotify (si está instalado), Configuración, YouTube y [las apps que agregues](#agregar-apps). Incluye trackpad y botones del mouse. |
-| **Multimedia** | Reproducir/pausar, anterior/siguiente, volumen real de Windows y silencio. Elegir la **salida de sonido** (auriculares, parlantes, monitor…) como en la lista de Windows, encender o apagar el **Bluetooth** de la PC y **conectar o desconectar** los auriculares o parlantes Bluetooth ya emparejados. |
-| **Energía** | Bloquear, suspender, hibernar, reiniciar y apagar. También permite apagar o encender las pantallas juntas o por separado, cambiar el **brillo, el contraste y el modo de color** de cada monitor y activar o desactivar su **HDR** (ver abajo) y consultar los datos de Wake-on-LAN. |
+| **Pantalla** | Ves la pantalla de la PC (≈15 fps por la red local) y la manejás tocando: toque = clic ahí, mantener = clic derecho, arrastrar = arrastrar, pellizcar = zoom. Modo trackpad, modo rueda, teclado, varios monitores, 3 calidades. **Captura**: una foto de la pantalla a resolución completa para guardar en Fotos o compartir. En horizontal ocupa toda la pantalla. Mientras la mirás, el iPhone no se bloquea. |
+| **Apps** | Abrir el navegador, el Explorador de archivos, Spotify (si está instalado), Configuración, YouTube y [las apps que agregues](#agregar-apps). **Abrir enlace en la PC**: el link que copiaste en el iPhone se abre en el navegador de la PC. Incluye trackpad y botones del mouse. |
+| **Multimedia** | **Sonando ahora**: carátula, título, artista y app de lo que suena en la PC (Spotify, YouTube, etc.), con barra para adelantar o volver. Reproducir/pausar, anterior/siguiente, volumen real de Windows y silencio. Elegir la **salida de sonido** (auriculares, parlantes, monitor…) como en la lista de Windows, encender o apagar el **Bluetooth** de la PC y **conectar o desconectar** los auriculares o parlantes Bluetooth ya emparejados. |
+| **Energía** | Bloquear, suspender, hibernar, reiniciar y apagar. **Temporizador**: suspender, apagar o apagar las pantallas en 15 min a 2 h (la PC avisa un minuto antes y se puede cancelar desde el iPhone o la bandeja). **Estado de la PC**: uso de procesador, memoria y disco, y hace cuánto está encendida. También permite apagar o encender las pantallas juntas o por separado, cambiar el **brillo, el contraste y el modo de color** de cada monitor y activar o desactivar su **HDR** (ver abajo) y consultar los datos de Wake-on-LAN. |
 | **Encender** | Si la PC está apagada la app lo detecta y muestra un botón de encendido (ver [Encender](#encender-wake-on-lan)). |
 
 ## Stack y por qué
@@ -160,6 +160,9 @@ agent/                 Agente de Windows (.NET 10)
   Brightness.cs        Brillo, contraste y modo de color de cada monitor (DDC/CI, códigos VCP 0x10, 0x12 y 0x14)
   Audio.cs             Volumen y salida de sonido de Windows (Core Audio) y portapapeles
   Bluetooth.cs         Encender/apagar el Bluetooth de la PC (WinRT)
+  NowPlaying.cs        Lo que suena en la PC: título, carátula, posición (WinRT, controles multimedia de Windows)
+  SleepTimer.cs        Temporizador para suspender/apagar, con aviso en la bandeja
+  SystemStats.cs       Uso de CPU, memoria y disco
   Certs.cs             CA local y certificado del servidor (se renueva si cambia la IP)
   Config.cs            Token, PIN, puertos (%APPDATA%\PowerPC\config.json)
   TrayApp.cs           Ícono de bandeja y ventana de vinculación (QR + PIN)
@@ -179,7 +182,9 @@ Desarrollo: `dotnet run --project agent` y abrí `http://localhost:7700/` en el 
 `{t:"vol",v:0-100}` volumen · `{t:"mute",m:true}` silencio.
 
 API (con `Authorization: Bearer TOKEN`): `GET /api/info`, `GET /api/volume`, `GET|POST /api/clipboard`, `POST /api/power/{lock|monitor_off|monitor_on|sleep|restart|shutdown|cancel}`,
-`POST /api/apps/{id}` (los ids vienen en `apps` de `/api/info`),
+`POST /api/apps/{id}` (los ids vienen en `apps` de `/api/info`), `POST /api/open {url}`,
+`GET /api/media` (incluye `now`, lo que suena), `POST /api/media/seek {s}`, `GET /api/system` (uso y temporizador),
+`POST /api/timer {action: sleep|shutdown|hibernate|monitor_off, minutes}`, `DELETE /api/timer`, `GET /api/screenshot?mon=N`,
 `POST /api/screens/{id}/{off|on}` (los ids vienen en `screens` de `/api/info`).
 
 `/stream?t=TOKEN` envía frames JPEG binarios; el cliente responde `"n"` por cada frame dibujado y puede mandar `{mon,w,q}` para cambiar monitor, ancho y calidad.

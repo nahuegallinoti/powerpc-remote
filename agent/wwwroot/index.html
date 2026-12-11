@@ -53,6 +53,12 @@
     <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
     <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="4"/><path d="m10 9 5 3-5 3z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="i-play1" viewBox="0 0 24 24"><path d="M7 4.5v15L19 12z"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h1.8l1.5-2h6.4l1.5 2h1.8A2.5 2.5 0 0 1 21 8.5V17a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17z"/><circle cx="12" cy="12.5" r="3.5"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.1.5l3-3a5 5 0 0 0-7.1-7.1l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.1-.5l-3 3a5 5 0 0 0 7.1 7.1l1.7-1.7"/></symbol>
+    <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V10M9.5 2.5h5M18.5 6.5l1.5-1.5"/></symbol>
+    <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/></symbol>
     <symbol id="i-app" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M7 6.5h.01M10 6.5h.01"/></symbol>
   </svg>
 
@@ -172,6 +178,7 @@
           <button id="scr-kbd" class="tool"><svg><use href="#i-kbd"/></svg><span>Teclado</span></button>
           <button id="scr-mon" class="tool"><svg><use href="#i-monitor"/></svg><span>1</span></button>
           <button id="scr-q" class="tool"><svg><use href="#i-hd"/></svg><span>HD</span></button>
+          <button id="scr-shot" class="tool"><svg><use href="#i-camera"/></svg><span>Captura</span></button>
           <button id="scr-fit" class="tool"><svg><use href="#i-fit"/></svg><span>Ajustar</span></button>
         </div>
       </div>
@@ -179,9 +186,20 @@
       <div class="tab" id="t-media" aria-label="Multimedia" hidden>
         <h2 class="sec">Reproducción</h2>
         <div class="card media">
+          <div class="np" id="np" hidden>
+            <div class="np-art" id="np-art" aria-hidden="true"><svg><use href="#i-music"/></svg></div>
+            <div class="np-txt">
+              <b id="np-title"></b>
+              <span id="np-sub"></span>
+            </div>
+          </div>
+          <div class="np-seek" id="np-seek" hidden>
+            <input type="range" id="np-pos" min="0" max="100" step="1" value="0" aria-label="Posición del tema">
+            <div class="np-times"><span id="np-cur">0:00</span><span id="np-dur">0:00</span></div>
+          </div>
           <div class="transport">
             <button data-key="prevtrack" class="round" aria-label="Anterior"><svg><use href="#i-prev"/></svg></button>
-            <button data-key="playpause" class="round big accent" aria-label="Reproducir o pausar"><svg><use href="#i-playpause"/></svg></button>
+            <button data-key="playpause" id="np-play" class="round big accent" aria-label="Reproducir o pausar"><svg><use href="#i-playpause"/></svg></button>
             <button data-key="nexttrack" class="round" aria-label="Siguiente"><svg><use href="#i-next"/></svg></button>
           </div>
           <div class="vol">
@@ -207,6 +225,7 @@
       <div class="tab" id="t-apps" aria-label="Apps" hidden>
         <section class="pc-panel" id="pc-apps" aria-label="Apps">
           <div class="grid2" id="apps"><p class="muted small span2">Cargando…</p></div>
+          <button class="tile link-tile" id="open-link"><svg><use href="#i-link"/></svg><span>Abrir enlace en la PC<small>el que copiaste en el iPhone</small></span></button>
           <div class="pad pad-mini" aria-label="Trackpad">
             <span class="pad-hint">1 dedo mueve · tocá para hacer clic<br>2 dedos: scroll · tocá con 2: clic derecho</span>
           </div>
@@ -227,6 +246,30 @@
             <button class="tile" data-power="hibernate"><svg><use href="#i-hibernate"/></svg><span>Hibernar<small>(períodos más largos)</small></span></button>
             <button class="tile" data-power="restart" data-confirm="¿Reiniciar la PC?"><svg><use href="#i-restart"/></svg><span>Reiniciar</span></button>
             <button class="tile danger" data-power="shutdown" data-confirm="¿Apagar la PC?"><svg><use href="#i-power"/></svg><span>Apagar</span></button>
+          </div>
+          <h2 class="sec">Temporizador</h2>
+          <div class="card timer" id="timer">
+            <div id="timer-set">
+              <div class="seg" role="radiogroup" aria-label="Qué hacer al terminar" id="timer-action">
+                <button role="radio" data-taction="sleep">Suspender</button>
+                <button role="radio" data-taction="shutdown">Apagar</button>
+                <button role="radio" data-taction="monitor_off">Pantallas</button>
+              </div>
+              <div class="chips timer-mins" id="timer-mins">
+                <button data-min="15">15 min</button><button data-min="30">30 min</button><button data-min="45">45 min</button>
+                <button data-min="60">1 h</button><button data-min="90">1 h 30</button><button data-min="120">2 h</button>
+              </div>
+            </div>
+            <div id="timer-run" class="timer-run" hidden>
+              <svg><use href="#i-timer"/></svg>
+              <span><small id="timer-what"></small><b id="timer-left">00:00</b></span>
+              <button class="btn" id="timer-more">+15 min</button>
+              <button class="btn ghost danger-t" id="timer-stop">Cancelar</button>
+            </div>
+          </div>
+          <div id="stats-sec" hidden>
+            <h2 class="sec">Estado de la PC</h2>
+            <div class="card meters" id="stats"></div>
           </div>
           <div id="screens-sec" hidden>
             <h2 class="sec">Pantallas</h2>
@@ -289,6 +332,17 @@
         <li>Con la PC apagada, las luces del puerto de red tienen que seguir prendidas. Si no, revisá en la BIOS <b>ErP</b> (desactivado) y <b>Resume By PCI-E</b> (activado).</li>
       </ol>
       <div class="row-btns"><button class="btn primary" value="ok">Entendido</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="shot" class="shot">
+    <form method="dialog">
+      <img id="shot-img" alt="Captura de la pantalla de la PC">
+      <p class="hint">Mantené apretada la imagen para guardarla en Fotos.</p>
+      <div class="row-btns">
+        <button class="btn ghost" value="close">Cerrar</button>
+        <button type="button" class="btn primary" id="shot-share"><svg><use href="#i-share"/></svg>Compartir</button>
+      </div>
     </form>
   </dialog>
 

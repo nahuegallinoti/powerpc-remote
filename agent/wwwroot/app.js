@@ -284,6 +284,7 @@ function setTab(t) {
   $$('.tab').forEach((el) => (el.hidden = el.id !== 't-' + t));
   document.body.classList.toggle('scr', t === 'scr');
   if (t === 'scr') { startStream(); requestAnimationFrame(fit); } else stopStream();
+  tickTimers();
   if ((t === 'apps' || t === 'power') && wsReady) loadInfo();
   pollActiveControls();
   keepAwake(t === 'scr');
@@ -295,7 +296,7 @@ function pollActiveControls() {
   if (!wsReady) return;
   let refresh;
   if (S.tab === 'media') refresh = refreshMedia;
-  if (S.tab === 'power') refresh = refreshScreens;
+  if (S.tab === 'power') refresh = () => { refreshScreens(); refreshSystem(); };
   if (refresh) {
     refresh();
     controlsPoll = setInterval(refresh, 3000);
@@ -771,6 +772,20 @@ $('#apps').addEventListener('click', async (e) => {
   } catch (err) { toast('No se pudo abrir: ' + err.message); }
 });
 
+/** Abre en el navegador de la PC el enlace copiado en el iPhone (un link de Safari, de WhatsApp…). */
+$('#open-link').addEventListener('click', async () => {
+  haptic();
+  let text;
+  try { text = await navigator.clipboard.readText(); } catch { return toast('No se pudo leer el portapapeles del iPhone'); }
+  let url = text?.match(/https?:\/\/[^\s<>"']+/i)?.[0];
+  if (!url && /^\s*(www\.)?[\w-]+(\.[\w-]+)+(\/\S*)?\s*$/i.test(text || '')) url = 'https://' + text.trim();
+  if (!url) return toast('No hay un enlace copiado en el iPhone');
+  try {
+    await api('/api/open', 'POST', { url });
+    toast('Abriendo ' + new URL(url).hostname.replace(/^www\./, '') + ' en la PC');
+  } catch (err) { toast('No se pudo abrir: ' + err.message); }
+});
+
 // ---------------------------------------------------------------- pantalla remota
 
 const PRESETS = [
@@ -876,6 +891,33 @@ $('#scr-back').onclick = () => {
   tabButtons.find((b) => b.dataset.tab === previousTab).focus();
 };
 $('#scr-kbd').onclick = () => { haptic(); setScrKbd($('#scr-kbd-panel').hidden); };
+
+/** Captura a resolución completa del monitor que se está viendo, para guardarla o compartirla. */
+let shot = null;
+$('#scr-shot').onclick = async () => {
+  haptic();
+  const b = $('#scr-shot');
+  if (b.disabled) return;
+  b.disabled = true;
+  try {
+    const r = await fetch('/api/screenshot?mon=' + monIdx, { headers: { Authorization: 'Bearer ' + S.token }, cache: 'no-store' });
+    if (!r.ok) throw new Error((await r.json().catch(() => null))?.error || 'HTTP ' + r.status);
+    const blob = await r.blob();
+    const d = new Date(), p = (n) => String(n).padStart(2, '0');
+    const name = `PC ${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}.jpg`;
+    if (shot) URL.revokeObjectURL(shot.url);
+    shot = { url: URL.createObjectURL(blob), file: new File([blob], name, { type: 'image/jpeg' }) };
+    $('#shot-img').src = shot.url;
+    $('#shot-share').hidden = !(navigator.canShare && navigator.canShare({ files: [shot.file] }));
+    $('#shot').showModal();
+  } catch (err) { toast('No se pudo capturar: ' + err.message); }
+  b.disabled = false;
+};
+$('#shot-share').onclick = async () => {
+  haptic();
+  try { await navigator.share({ files: [shot.file] }); } catch { /* cancelado */ }
+};
+$('#shot').addEventListener('close', () => { $('#shot-img').removeAttribute('src'); if (shot) { URL.revokeObjectURL(shot.url); shot = null; } });
 paintScrBar();
 
 /** Posición normalizada (0–1) dentro de la pantalla remota para un punto del iPhone. */
@@ -983,6 +1025,176 @@ function toRemote(x, y) {
   });
 }
 
+// ---------------------------------------------------------------- sonando ahora
+
+const clock = (sec) => {
+  sec = Math.max(0, Math.floor(sec || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = String(sec % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+};
+
+// base: posición informada por la PC y cuándo llegó, para que la barra avance sola entre refrescos
+const np = { info: null, base: 0, at: 0, seeking: false, art: '' };
+const npPos = $('#np-pos');
+
+function npPosition() {
+  const i = np.info;
+  if (!i || i.position == null) return 0;
+  return Math.min(i.duration || 0, np.base + (i.playing ? (performance.now() - np.at) / 1000 : 0));
+}
+
+function paintNowTime() {
+  const i = np.info;
+  if (!i || i.duration == null || np.seeking) return;
+  const p = npPosition();
+  npPos.value = Math.round(p);
+  $('#np-cur').textContent = clock(p);
+  npPos.style.setProperty('--p', (100 * p / (i.duration || 1)).toFixed(2) + '%');
+}
+
+/** Título, artista, carátula y posición de lo que suena en la PC (Spotify, YouTube…). */
+function paintNow(i) {
+  np.info = i;
+  $('#np').hidden = !i;
+  const play = $('#np-play');
+  play.innerHTML = icon(!i ? 'playpause' : i.playing ? 'pause' : 'play1');
+  play.setAttribute('aria-label', !i ? 'Reproducir o pausar' : i.playing ? 'Pausar' : 'Reproducir');
+  $('#np-seek').hidden = !i || i.duration == null;
+  if (!i) return;
+  $('#np-title').textContent = i.title;
+  $('#np-sub').textContent = [i.artist, i.app].filter(Boolean).join(' · ');
+  if (i.art !== np.art) {
+    np.art = i.art || '';
+    $('#np-art').innerHTML = i.art
+      ? `<img alt="" src="/api/media/art/${encodeURIComponent(i.art)}?t=${encodeURIComponent(S.token)}">`
+      : icon('music');
+  }
+  if (!np.seeking && i.position != null) { np.base = i.position; np.at = performance.now(); }
+  npPos.max = Math.max(1, Math.round(i.duration || 1));
+  npPos.disabled = !i.canSeek;
+  $('#np-dur').textContent = clock(i.duration);
+  paintNowTime();
+}
+
+npPos.addEventListener('input', () => {
+  np.seeking = true;
+  $('#np-cur').textContent = clock(+npPos.value);
+  npPos.style.setProperty('--p', (100 * npPos.value / (npPos.max || 1)).toFixed(2) + '%');
+});
+npPos.addEventListener('change', async () => {
+  haptic();
+  const to = +npPos.value;
+  try {
+    await api('/api/media/seek', 'POST', { s: to });
+    np.base = to; np.at = performance.now();
+  } catch (err) { toast(err.message); }
+  np.seeking = false;
+  setTimeout(refreshMedia, 700);
+});
+
+// Después de reproducir, pausar o pasar de tema, el estado se actualiza enseguida
+$('.transport').addEventListener('click', (e) => {
+  if (!e.target.closest('button')) return;
+  setTimeout(refreshMedia, 450);
+  setTimeout(refreshMedia, 1500);
+});
+
+// ---------------------------------------------------------------- temporizador y estado de la PC
+
+const TIMER_WHAT = { sleep: 'Se suspende en', shutdown: 'Se apaga en', hibernate: 'Hiberna en', monitor_off: 'Pantallas se apagan en' };
+const timer = { action: null, endsAt: 0 };
+let timerAction = store.get('taction', 'sleep');
+
+function paintTimerAction() {
+  $$('[data-taction]').forEach((b) => b.setAttribute('aria-checked', b.dataset.taction === timerAction));
+}
+paintTimerAction();
+
+function paintTimer(t) {
+  timer.action = t?.action || null;
+  timer.endsAt = timer.action ? Date.now() + t.remaining * 1000 : 0;
+  $('#timer-set').hidden = !!timer.action;
+  $('#timer-run').hidden = !timer.action;
+  if (timer.action) $('#timer-what').textContent = TIMER_WHAT[timer.action] || 'Termina en';
+  paintTimerLeft();
+}
+
+function paintTimerLeft() {
+  if (!timer.action) return;
+  const left = Math.max(0, Math.round((timer.endsAt - Date.now()) / 1000));
+  $('#timer-left').textContent = clock(left);
+}
+
+// Un solo reloj de 1 s para la cuenta regresiva y la barra del tema, solo con su pestaña a la vista
+let tickT = 0;
+function tickTimers() {
+  clearInterval(tickT);
+  if (S.tab === 'power' || S.tab === 'media') tickT = setInterval(() => { paintTimerLeft(); paintNowTime(); }, 500);
+}
+
+$('#timer-action').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-taction]');
+  if (!b) return;
+  haptic();
+  timerAction = b.dataset.taction; store.set('taction', timerAction);
+  paintTimerAction();
+});
+
+async function startTimer(minutes, action = timerAction) {
+  try {
+    const r = await api('/api/timer', 'POST', { action, minutes });
+    paintTimer(r.timer);
+    const h = Math.floor(minutes / 60), m = minutes % 60;
+    toast((TIMER_WHAT[action] || 'Termina en') + ' ' + [h && h + ' h', m && m + ' min'].filter(Boolean).join(' '));
+  } catch (err) { toast('Error: ' + err.message); }
+}
+
+$('#timer-mins').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-min]');
+  if (!b) return;
+  haptic();
+  startTimer(+b.dataset.min);
+});
+$('#timer-more').onclick = () => {
+  haptic();
+  const left = Math.max(0, (timer.endsAt - Date.now()) / 60000);
+  startTimer(Math.ceil(left) + 15, timer.action);
+};
+$('#timer-stop').onclick = async () => {
+  haptic();
+  try { paintTimer((await api('/api/timer', 'DELETE')).timer); toast('Temporizador cancelado'); }
+  catch (err) { toast('Error: ' + err.message); }
+};
+
+function since(sec) {
+  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+  return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
+}
+
+const meter = (label, pct, detail) => {
+  const level = pct >= 90 ? ' hot' : pct >= 70 ? ' warm' : '';
+  return `<div class="meter${level}"><div class="meter-top"><span>${label}</span><span>${detail}</span></div>` +
+    `<div class="bar" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div></div>`;
+};
+
+function paintStats(s) {
+  $('#stats-sec').hidden = !s;
+  if (!s) return;
+  $('#stats').innerHTML =
+    meter('Procesador', s.cpu, s.cpu + ' %') +
+    meter('Memoria', s.ram, `${s.ramUsedGb.toLocaleString('es')} de ${s.ramTotalGb.toLocaleString('es')} GB`) +
+    meter('Disco del sistema', s.disk, `${s.diskFreeGb.toLocaleString('es')} GB libres`) +
+    `<p class="hint">Encendida hace ${since(s.uptime)}</p>`;
+}
+
+async function refreshSystem() {
+  try {
+    const r = await api('/api/system');
+    paintStats(r.stats);
+    paintTimer(r.timer);
+  } catch { /* sin conexión */ }
+}
+
 // ---------------------------------------------------------------- volumen
 
 let volDragging = false, volSendT = 0, volMuted = false;
@@ -1045,6 +1257,7 @@ function paintBtDevices(list, btOn) {
 }
 
 function paintMedia(m) {
+  if ('now' in m) paintNow(m.now);
   if (m.volume && !volDragging) paintVol(m.volume);
   if (m.outputs) paintOutputs(m.outputs);
   if ('bluetooth' in m) paintBt(m.bluetooth);

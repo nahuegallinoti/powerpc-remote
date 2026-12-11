@@ -38,7 +38,7 @@ public sealed class ScreenCapture : IDisposable
             s.Bounds.Width, s.Bounds.Height, s.Primary)).ToList();
 
     /// <summary>Captura el monitor indicado reducido a maxWidth y lo devuelve como JPEG.</summary>
-    public byte[] Grab(Monitor m, int maxWidth, int quality)
+    public byte[] Grab(Monitor m, int maxWidth, int quality, bool cursor = true)
     {
         var w = Math.Min(maxWidth, m.W);
         var h = (int)Math.Round(m.H * (w / (double)m.W));
@@ -61,7 +61,7 @@ public sealed class ScreenCapture : IDisposable
                     SetBrushOrgEx(dst, 0, 0, IntPtr.Zero);
                     StretchBlt(dst, 0, 0, w, h, src, m.X, m.Y, m.W, m.H, SRCCOPY);
                 }
-                DrawCursor(dst, m, w / (double)m.W);
+                if (cursor) DrawCursor(dst, m, w / (double)m.W);
             }
             finally
             {

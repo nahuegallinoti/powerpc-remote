@@ -205,11 +205,95 @@ public sealed class Server(Config cfg, Certs certs)
         app.MapGet("/api/volume", (HttpContext ctx) =>
             Authorized(ctx) ? Results.Json(Audio.Get()) : Results.Unauthorized());
 
-        // Estado de la pestaña Multimedia: volumen, salidas de sonido y Bluetooth
+        // Estado de la pestaña Multimedia: lo que suena, volumen, salidas de sonido y Bluetooth
         app.MapGet("/api/media", async (HttpContext ctx) =>
             Authorized(ctx)
-                ? Results.Json(new { volume = Audio.Get(), outputs = Audio.Outputs(), bluetooth = await Bluetooth.Get(), btDevices = Audio.BluetoothDevices() })
+                ? Results.Json(new
+                {
+                    now = await NowPlaying.Get(), volume = Audio.Get(), outputs = Audio.Outputs(),
+                    bluetooth = await Bluetooth.Get(), btDevices = Audio.BluetoothDevices(),
+                })
                 : Results.Unauthorized());
+
+        // Carátula de lo que suena. Va en un <img>, que no manda encabezados: el token viaja en ?t=
+        app.MapGet("/api/media/art/{key}", (HttpContext ctx, string key) =>
+        {
+            if (!Authorized(ctx)) return Results.Unauthorized();
+            if (NowPlaying.Art(key) is not { } art) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = "private, max-age=86400"; // la clave cambia con el tema
+            return Results.File(art.Data, art.Type);
+        });
+
+        app.MapPost("/api/media/seek", async (HttpContext ctx) =>
+        {
+            if (!Authorized(ctx)) return Results.Unauthorized();
+            double seconds = -1;
+            try
+            {
+                var body = await JsonSerializer.DeserializeAsync<JsonElement>(ctx.Request.Body);
+                seconds = D(body, "s");
+            }
+            catch (Exception e) when (e is JsonException or InvalidOperationException) { /* se rechaza abajo */ }
+            if (seconds < 0) return Results.BadRequest();
+            var error = await NowPlaying.Seek(seconds);
+            return error == null ? Results.Json(new { ok = true }) : Results.Json(new { error }, statusCode: 409);
+        });
+
+        // Pestaña Energía: uso de la PC y temporizador de apagado
+        app.MapGet("/api/system", async (HttpContext ctx) =>
+            Authorized(ctx) ? Results.Json(new { stats = await SystemStats.Get(), timer = SleepTimer.Get() }) : Results.Unauthorized());
+
+        app.MapPost("/api/timer", async (HttpContext ctx) =>
+        {
+            if (!Authorized(ctx)) return Results.Unauthorized();
+            string action = ""; var minutes = 0;
+            try
+            {
+                var body = await JsonSerializer.DeserializeAsync<JsonElement>(ctx.Request.Body);
+                action = S(body, "action");
+                minutes = I(body, "minutes");
+            }
+            catch (Exception e) when (e is JsonException or InvalidOperationException) { /* se rechaza abajo */ }
+            return SleepTimer.Start(action, minutes) ? Results.Json(new { ok = true, timer = SleepTimer.Get() }) : Results.BadRequest();
+        });
+
+        app.MapDelete("/api/timer", (HttpContext ctx) =>
+        {
+            if (!Authorized(ctx)) return Results.Unauthorized();
+            SleepTimer.Stop();
+            return Results.Json(new { ok = true, timer = SleepTimer.Get() });
+        });
+
+        // Abrir en la PC un enlace copiado en el iPhone (solo http/https)
+        app.MapPost("/api/open", async (HttpContext ctx) =>
+        {
+            if (!Authorized(ctx)) return Results.Unauthorized();
+            var url = "";
+            try
+            {
+                var body = await JsonSerializer.DeserializeAsync<JsonElement>(ctx.Request.Body);
+                url = S(body, "url");
+            }
+            catch (Exception e) when (e is JsonException or InvalidOperationException) { /* se rechaza abajo */ }
+            return url.Length <= 8192 && Apps.OpenUrl(url)
+                ? Results.Json(new { ok = true })
+                : Results.Json(new { error = "No es un enlace web" }, statusCode: 400);
+        });
+
+        // Captura a resolución completa, para guardarla en el iPhone
+        app.MapGet("/api/screenshot", (HttpContext ctx) =>
+        {
+            if (!Authorized(ctx)) return Results.Unauthorized();
+            var mons = ScreenCapture.Monitors();
+            var mon = int.TryParse(ctx.Request.Query["mon"], out var i) ? mons.ElementAtOrDefault(i) ?? mons[0] : mons[0];
+            try
+            {
+                using var cap = new ScreenCapture();
+                var jpg = cap.Grab(mon, mon.W, 92, cursor: false);
+                return Results.File(jpg, "image/jpeg", $"PC {DateTime.Now:yyyy-MM-dd HH.mm.ss}.jpg");
+            }
+            catch { return Results.Json(new { error = "No se pudo capturar la pantalla (¿está bloqueada?)" }, statusCode: 409); }
+        });
 
         // Conectar o desconectar un dispositivo de audio Bluetooth emparejado (AirPods, parlante…)
         app.MapPost("/api/bluetooth/device", async (HttpContext ctx) =>

@@ -53,6 +53,15 @@ public static class Apps
         return true;
     }
 
+    /// <summary>Abre un enlace web (solo http/https) en el navegador predeterminado de la PC.</summary>
+    public static bool OpenUrl(string url)
+    {
+        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)) return false;
+        ViaShell(uri.AbsoluteUri);
+        return true;
+    }
+
     /// <summary>
     /// PowerPC corre como administrador (tarea programada con privilegios máximos). Si se lanzara el programa
     /// directamente, se abriría elevado. Pasándolo por explorer.exe lo abre el shell del usuario, sin elevar.
