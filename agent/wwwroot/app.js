@@ -297,7 +297,7 @@ function pollActiveControls() {
   if (!wsReady) return;
   let refresh;
   if (S.tab === 'media') refresh = refreshMedia;
-  if (S.tab === 'power') refresh = () => { refreshScreens(); refreshSystem(); };
+  if (S.tab === 'power') refresh = () => { refreshScreens(); refreshTimer(); };
   if (refresh) {
     refresh();
     controlsPoll = setInterval(refresh, 3000);
@@ -1241,7 +1241,7 @@ $('.transport').addEventListener('click', (e) => {
   setTimeout(refreshMedia, 1500);
 });
 
-// ---------------------------------------------------------------- temporizador y estado de la PC
+// ---------------------------------------------------------------- temporizador
 
 const TIMER_WHAT = { sleep: 'Se suspende en', shutdown: 'Se apaga en', hibernate: 'Hiberna en', monitor_off: 'Pantallas se apagan en' };
 const timer = { action: null, endsAt: 0 };
@@ -1308,31 +1308,9 @@ $('#timer-stop').onclick = async () => {
   catch (err) { toast('Error: ' + err.message); }
 };
 
-function since(sec) {
-  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
-  return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
-}
-
-const meter = (label, pct, detail) => {
-  const level = pct >= 90 ? ' hot' : pct >= 70 ? ' warm' : '';
-  return `<div class="meter${level}"><div class="meter-top"><span>${label}</span><span>${detail}</span></div>` +
-    `<div class="bar" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div></div>`;
-};
-
-function paintStats(s) {
-  $('#stats-sec').hidden = !s;
-  if (!s) return;
-  $('#stats').innerHTML =
-    meter('Procesador', s.cpu, s.cpu + ' %') +
-    meter('Memoria', s.ram, `${s.ramUsedGb.toLocaleString('es')} de ${s.ramTotalGb.toLocaleString('es')} GB`) +
-    meter('Disco del sistema', s.disk, `${s.diskFreeGb.toLocaleString('es')} GB libres`) +
-    `<p class="hint">Encendida hace ${since(s.uptime)}</p>`;
-}
-
-async function refreshSystem() {
+async function refreshTimer() {
   try {
-    const r = await api('/api/system');
-    paintStats(r.stats);
+    const r = await api('/api/timer');
     paintTimer(r.timer);
   } catch { /* sin conexión */ }
 }

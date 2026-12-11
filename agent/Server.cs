@@ -256,9 +256,12 @@ public sealed class Server(Config cfg, Certs certs)
             return error == null ? Results.Json(new { ok = true }) : Results.Json(new { error }, statusCode: 409);
         });
 
-        // Pestaña Energía: uso de la PC y temporizador de apagado
+        // Compatibilidad con versiones anteriores de la app.
         app.MapGet("/api/system", async (HttpContext ctx) =>
             Authorized(ctx) ? Results.Json(new { stats = await SystemStats.Get(), timer = SleepTimer.Get() }) : Results.Unauthorized());
+
+        app.MapGet("/api/timer", (HttpContext ctx) =>
+            Authorized(ctx) ? Results.Json(new { timer = SleepTimer.Get() }) : Results.Unauthorized());
 
         app.MapPost("/api/timer", async (HttpContext ctx) =>
         {
